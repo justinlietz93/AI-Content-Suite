@@ -1,7 +1,7 @@
 
 
 import type { ProgressUpdate, PromptEnhancerOutput, PromptEnhancerSettings, EnhancedPromptJson } from '../types';
-import { generateText } from './geminiService';
+import { generateText } from './aiService';
 import { PROMPT_ENHANCER_PROMPT_TEMPLATE, MAX_CONTENT_CHAR_SIZE } from '../constants';
 import { processTranscript } from './summarizationService';
 import { cleanAndParseJson } from '../utils';

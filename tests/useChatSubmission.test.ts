@@ -17,10 +17,10 @@ import { GENERATION_DEFAULTS } from '../config/generationConfig';
 import { deepClone } from '../utils/deepClone';
 import type { AIProviderSettings, ChatSettings, Mode } from '../types';
 import type { ProviderInfo } from '../services/providerRegistry';
-import { sendChatMessage } from '../services/geminiService';
+import { sendChatMessage } from '../services/aiService';
 import { fileToGenerativePart } from '../utils/fileUtils';
 
-vi.mock('../services/geminiService', () => ({
+vi.mock('../services/aiService', () => ({
   sendChatMessage: vi.fn(),
 }));
 

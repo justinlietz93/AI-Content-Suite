@@ -1,7 +1,7 @@
 
 
 import type { ProgressUpdate, SummaryOutput, SummaryFormat } from '../types';
-import { generateText, extractHighlightsFromJson } from './geminiService';
+import { generateText, extractHighlightsFromJson } from './aiService';
 import { 
   TARGET_CHUNK_CHAR_SIZE, 
   CHUNK_OVERLAP_CHAR_SIZE,

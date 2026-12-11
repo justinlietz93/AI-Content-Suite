@@ -3,6 +3,8 @@
 import React, { useEffect, useRef } from 'react';
 import type { SummaryOutput, StyleModelOutput, ProcessedOutput, Highlight, Mode, RewriterOutput, MathFormatterOutput } from '../../../types';
 import { enhanceCodeBlocks } from '../../../utils/uiUtils';
+import { renderMermaidSvg } from '../../../utils/mermaidRenderer';
+import { renderMarkdownToSafeHtml } from '../../../utils/safeMarkdown';
 
 declare var marked: any;
 declare var mermaid: any;
@@ -49,7 +51,7 @@ export const SummaryViewer: React.FC<SummaryViewerProps> = ({ output, mode }) =>
     const renderMarkdown = (ref: React.RefObject<HTMLDivElement>, content: string, typesetMath: boolean) => {
       if (!ref.current) return;
       if (typeof marked !== 'undefined') {
-        ref.current.innerHTML = marked.parse(content);
+        ref.current.innerHTML = renderMarkdownToSafeHtml(content);
         enhanceCodeBlocks(ref.current);
         if (typesetMath && window.MathJax) {
           window.MathJax.typesetPromise([ref.current]).catch((err: any) => console.error('MathJax typesetting failed:', err));
@@ -93,7 +95,7 @@ export const SummaryViewer: React.FC<SummaryViewerProps> = ({ output, mode }) =>
         try {
           if (typeof mermaid !== 'undefined') {
               const uniqueId = `mermaid-graph-${Date.now()}`;
-              mermaid.render(uniqueId, techOutput.mermaidDiagram, (svgCode) => {
+              renderMermaidSvg(uniqueId, techOutput.mermaidDiagram).then((svgCode) => {
                 if (mermaidContainerRef.current) {
                     mermaidContainerRef.current.innerHTML = svgCode;
                     const svgElement = mermaidContainerRef.current.querySelector('svg');
@@ -119,8 +121,8 @@ export const SummaryViewer: React.FC<SummaryViewerProps> = ({ output, mode }) =>
                         });
 
                         // Force a resize and center after initialization to fix initial view
-                        panZoomInstanceRef.current.resize();
-                        panZoomInstanceRef.current.center();
+                        panZoomInstanceRef.current?.resize();
+                        panZoomInstanceRef.current?.center();
 
                         const resizeHandler = () => {
                             panZoomInstanceRef.current?.resize();
@@ -131,6 +133,11 @@ export const SummaryViewer: React.FC<SummaryViewerProps> = ({ output, mode }) =>
                         // Store handler on instance for later removal
                         panZoomInstanceRef.current.customResizeHandler = resizeHandler;
                     }
+                }
+              }).catch((e: unknown) => {
+                console.error("Mermaid.js rendering failed:", e);
+                if (mermaidContainerRef.current) {
+                  mermaidContainerRef.current.innerHTML = `<p class="text-red-400">Error rendering diagram. See console for details.</p><pre>${techOutput.mermaidDiagram!.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>`;
                 }
               });
           }

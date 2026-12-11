@@ -19,7 +19,20 @@ export const cleanAndParseJson = <T>(rawText: string): T => {
 
     try {
         return JSON.parse(jsonStr) as T;
-    } catch (e) {
+    } catch (firstError) {
+        // Models sometimes wrap the payload in prose ("Here you go: [...]"). Retry on the span
+        // between the first opening bracket/brace and the last matching closer.
+        const start = jsonStr.search(/[\[{]/);
+        const closer = start >= 0 && jsonStr[start] === '[' ? ']' : '}';
+        const end = jsonStr.lastIndexOf(closer);
+        if (start >= 0 && end > start) {
+            try {
+                return JSON.parse(jsonStr.slice(start, end + 1)) as T;
+            } catch {
+                // Fall through to the descriptive error below.
+            }
+        }
+        const e = firstError;
         // Throw a new error that includes the ORIGINAL raw text for debugging
         const parseError = new Error(`Failed to parse JSON. Error: ${e instanceof Error ? e.message : String(e)}`);
         (parseError as any).details = rawText; // Attach the original, unmodified text

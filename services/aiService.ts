@@ -14,6 +14,7 @@ import {
 import { cleanAndParseJson } from '../utils';
 import { fetchVectorStoreContext } from './vectorStoreService';
 import type {
+  ProviderAttachment,
   ProviderMessages,
   ResponseFormat,
   ProviderTextResponse,
@@ -32,20 +33,31 @@ export {
 } from './providerClient';
 
 
-const partsToPlainText = (parts: ChatMessagePart[]): string => {
-  return parts
-    .map((part) => {
-      if ('text' in part) {
-        return part.text;
-      }
-      if ('inlineData' in part) {
-        const preview = part.inlineData.data.slice(0, 40);
-        return `Attached data (${part.inlineData.mimeType}): ${preview}...`;
-      }
-      return '';
-    })
+/**
+ * Joins the text parts of a message. Inline media is not stringified here; it travels separately
+ * as attachments (see `toProviderMessage`).
+ */
+const partsToPlainText = (parts: ChatMessagePart[]): string =>
+  parts
+    .map(part => ('text' in part ? part.text : ''))
     .filter(Boolean)
     .join('\n\n');
+
+const partsToAttachments = (parts: ChatMessagePart[]): ProviderAttachment[] =>
+  parts
+    .filter((part): part is Extract<ChatMessagePart, { inlineData: unknown }> => 'inlineData' in part)
+    .map(part => ({ mimeType: part.inlineData.mimeType, data: part.inlineData.data }));
+
+const toProviderMessage = (
+  role: 'user' | 'assistant',
+  parts: ChatMessagePart[],
+): ProviderMessages[number] | null => {
+  const content = partsToPlainText(parts);
+  const attachments = partsToAttachments(parts);
+  if (!content && attachments.length === 0) {
+    return null;
+  }
+  return attachments.length > 0 ? { role, content, attachments } : { role, content };
 };
 
 const buildMessages = (
@@ -72,16 +84,16 @@ const buildMessages = (
   }
 
   history.forEach((message) => {
-    const content = partsToPlainText(message.parts);
-    if (!content) return;
-    const role = message.role === 'model' ? 'assistant' : 'user';
-    messages.push({ role, content });
+    const entry = toProviderMessage(message.role === 'model' ? 'assistant' : 'user', message.parts);
+    if (entry) {
+      messages.push(entry);
+    }
   });
 
   if (userMessage) {
-    const content = partsToPlainText(userMessage);
-    if (content) {
-      messages.push({ role: 'user', content });
+    const entry = toProviderMessage('user', userMessage);
+    if (entry) {
+      messages.push(entry);
     }
   }
 
@@ -117,8 +129,8 @@ export const generateText = async (
 };
 
 export const generateMultiModalContent = async (parts: ChatMessagePart[], signal?: AbortSignal): Promise<string> => {
-  const content = partsToPlainText(parts);
-  const messages: ProviderMessages = buildMessages([], [{ text: content }], undefined, undefined);
+  // Keep image parts as real attachments so vision-capable providers actually see them.
+  const messages: ProviderMessages = buildMessages([], parts, undefined, undefined);
   const result = await callProvider({ messages, signal });
   return result.text;
 };

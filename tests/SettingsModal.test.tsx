@@ -6,7 +6,8 @@ import { SettingsModal } from '../components/modals/SettingsModal';
 import { INITIAL_CHAT_SETTINGS } from '../constants';
 import { GENERATION_DEFAULTS } from '../config/generationConfig';
 import { UI_DIMENSIONS } from '../config/uiConfig';
-import type { AIProviderSettings, ChatSettings, ProviderInfo } from '../types';
+import type { AIProviderSettings, ChatSettings } from '../types';
+import type { ProviderInfo } from '../services/providerRegistry';
 
 if (typeof window !== 'undefined' && !window.PointerEvent) {
   class CustomPointerEvent extends MouseEvent {

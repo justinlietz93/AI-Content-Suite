@@ -1,23 +1,8 @@
 
 
 import type { ProcessedOutput, Mode, SummaryOutput, StyleModelOutput, RewriterOutput, MathFormatterOutput } from '../types';
-import { getActiveModelName, getActiveProviderLabel } from './geminiService';
-
-declare var marked: any;
-declare var hljs: any;
-
-// Configure marked to use highlight.js
-if (typeof marked !== 'undefined' && typeof hljs !== 'undefined') {
-  marked.setOptions({
-    highlight: function(code: string, lang: string) {
-      const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-      return hljs.highlight(code, { language }).value;
-    },
-    langPrefix: 'hljs language-', // for CSS classes
-    breaks: true, // render <br> for single newlines
-    gfm: true, // use GitHub Flavored Markdown
-  });
-}
+import { getActiveModelName, getActiveProviderLabel } from './aiService';
+import { escapeHtml, renderMarkdownToSafeHtml } from '../utils/safeMarkdown';
 
 const formatDate = (date: Date) => {
   return date.toLocaleString('en-US', {
@@ -29,14 +14,6 @@ const formatDate = (date: Date) => {
     timeZoneName: 'short'
   });
 };
-
-const escapeHtml = (value: string): string =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 
 const generateHtmlReport = (output: ProcessedOutput, mode: Mode, styleTarget?: string, suggestions?: string[] | null): string => {
   const generationDate = formatDate(new Date());
@@ -63,25 +40,14 @@ const generateHtmlReport = (output: ProcessedOutput, mode: Mode, styleTarget?: s
     ? 'Rewritten Narrative Report'
     : 'Formatted Document Report';
   
-  const parseMarkdown = (text: string): string => {
-      try {
-          if (typeof marked !== 'undefined') {
-              return marked.parse(text);
-          }
-          // Fallback if marked is not available
-          return `<p>${text.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>')}</p>`;
-      } catch (e) {
-          console.error("Markdown parsing failed:", e);
-          return `<p>${text.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>')}</p>`;
-      }
-  };
-  
+  const parseMarkdown = (text: string): string => renderMarkdownToSafeHtml(text);
+
   const mermaidSection = (techOutput && techOutput.mermaidDiagram) ? `
       <div class="section">
         <h2>Entity-Relationship Diagram</h2>
         <div class="content-box mermaid-container">
           <div class="mermaid">
-${techOutput.mermaidDiagram}
+${escapeHtml(techOutput.mermaidDiagram)}
           </div>
         </div>
       </div>
@@ -100,7 +66,7 @@ ${techOutput.mermaidDiagram}
       <div class="section">
         <h2>Key Highlights</h2>
         <ul class="highlight-list">
-          ${techOutput.highlights.map(h => `<li>${h.text.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</li>`).join('')}
+          ${techOutput.highlights.map(h => `<li>${escapeHtml(h.text)}</li>`).join('')}
         </ul>
       </div>
       ` : ''}
@@ -149,7 +115,7 @@ ${techOutput.mermaidDiagram}
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <script>
     window.MathJax = {
       tex: {
@@ -164,7 +130,7 @@ ${techOutput.mermaidDiagram}
   <script type="text/javascript" id="MathJax-script" async
     src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js">
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
@@ -291,7 +257,7 @@ ${techOutput.mermaidDiagram}
 <body>
   <div class="container">
     <div class="header">
-      <h1>${title}</h1>
+      <h1>${escapeHtml(title)}</h1>
       <p class="meta-info">Generated on: ${generationDate}</p>
     </div>
     ${bodyContent}
@@ -306,7 +272,7 @@ ${techOutput.mermaidDiagram}
              mermaid.initialize({
                startOnLoad: false,
                theme: 'dark',
-               securityLevel: 'loose',
+               securityLevel: 'strict',
                fontFamily: 'Inter, sans-serif',
                maxTextSize: 150000
              });

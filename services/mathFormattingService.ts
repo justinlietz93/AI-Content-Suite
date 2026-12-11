@@ -1,7 +1,7 @@
 
 
 import type { ProgressUpdate, MathFormatterOutput } from '../types';
-import { generateText } from './geminiService';
+import { generateText } from './aiService';
 import { 
   TARGET_CHUNK_CHAR_SIZE, 
   CONCURRENT_CHUNK_REQUEST_LIMIT,

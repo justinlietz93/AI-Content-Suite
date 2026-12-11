@@ -1,4 +1,13 @@
 import type { AIProviderId, EmbeddingProviderId, ModelOption } from '../types';
+import {
+  parseOpenAIModels,
+  parseOpenRouterModels,
+  parseXaiModels,
+  parseDeepSeekModels,
+  parseAnthropicModels,
+  parseOllamaModels,
+  parseGeminiModels,
+} from './providerModelParsers';
 
 /**
  * Friendly metadata describing an AI generation provider. Mirrors the information displayed in
@@ -49,146 +58,45 @@ export const ANTHROPIC_API_VERSION = '2023-06-01';
 
 export const OPENROUTER_DEFAULT_REFERRER = 'https://local.app';
 
-const normalizeModelOption = (model: ModelOption): ModelOption | null => {
-  if (!model || typeof model.id !== 'string') {
-    return null;
-  }
-  const trimmedId = model.id.trim();
-  if (!trimmedId) {
-    return null;
-  }
-  const trimmedLabel = typeof model.label === 'string' && model.label.trim().length > 0
-    ? model.label.trim()
-    : trimmedId;
-  const description = typeof model.description === 'string' && model.description.trim().length > 0
-    ? model.description.trim()
-    : undefined;
-  return { id: trimmedId, label: trimmedLabel, description };
-};
-
-const dedupeModels = (models: ModelOption[]): ModelOption[] => {
-  const seen = new Map<string, ModelOption>();
-  models.forEach(model => {
-    const normalized = normalizeModelOption(model);
-    if (!normalized) {
-      return;
-    }
-    if (!seen.has(normalized.id)) {
-      seen.set(normalized.id, normalized);
-    }
-  });
-  return Array.from(seen.values());
-};
-
-const sortModels = (models: ModelOption[]): ModelOption[] => {
-  return [...models].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
-};
-
-const isLikelyOpenAIChatModel = (modelId: string): boolean => {
-  const normalized = modelId.toLowerCase();
-  return (
-    normalized.startsWith('gpt') ||
-    normalized.startsWith('o1') ||
-    normalized.startsWith('o3') ||
-    normalized.startsWith('o4') ||
-    normalized.includes('chat')
-  );
-};
-
-const parseOpenAIModels = (payload: unknown): ModelOption[] => {
-  const data = (payload as { data?: Array<{ id?: string; owned_by?: string }> })?.data;
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  const models = data
-    .filter(item => item && typeof item.id === 'string' && isLikelyOpenAIChatModel(item.id))
-    .map(item => ({
-      id: item.id as string,
-      label: item.id as string,
-      description: item.owned_by ? `Owned by ${item.owned_by}` : undefined,
-    }));
-  return sortModels(dedupeModels(models));
-};
-
-const parseOpenRouterModels = (payload: unknown): ModelOption[] => {
-  const data = (payload as { data?: Array<{ id?: string; name?: string; description?: string }> })?.data;
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  const models = data
-    .filter(item => item && typeof item.id === 'string')
-    .map(item => ({
-      id: item.id as string,
-      label: item.name && item.name.trim().length > 0 ? item.name : (item.id as string),
-      description: item.description,
-    }));
-  return sortModels(dedupeModels(models));
-};
-
-const parseXaiModels = (payload: unknown): ModelOption[] => {
-  const data = (payload as { data?: Array<{ id?: string; display_name?: string }> })?.data;
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  return sortModels(dedupeModels(
-    data
-      .filter(item => item && typeof item.id === 'string')
-      .map(item => ({
-        id: item.id as string,
-        label: item.display_name && item.display_name.trim().length > 0 ? item.display_name : (item.id as string),
-      })),
-  ));
-};
-
-const parseDeepSeekModels = (payload: unknown): ModelOption[] => {
-  const data = (payload as { data?: Array<{ id?: string; description?: string }> })?.data;
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  return sortModels(dedupeModels(
-    data
-      .filter(item => item && typeof item.id === 'string')
-      .map(item => ({
-        id: item.id as string,
-        label: item.id as string,
-        description: item.description,
-      })),
-  ));
-};
-
-const parseAnthropicModels = (payload: unknown): ModelOption[] => {
-  const data = (payload as { data?: Array<{ id?: string; display_name?: string; description?: string }> })?.data;
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  return sortModels(dedupeModels(
-    data
-      .filter(item => item && typeof item.id === 'string')
-      .map(item => ({
-        id: item.id as string,
-        label: item.display_name && item.display_name.trim().length > 0 ? item.display_name : (item.id as string),
-        description: item.description,
-      })),
-  ));
-};
-
-const parseOllamaModels = (payload: unknown): ModelOption[] => {
-  const models = (payload as { models?: Array<{ name?: string; details?: { family?: string } }> })?.models;
-  if (!Array.isArray(models)) {
-    return [];
-  }
-  return sortModels(dedupeModels(
-    models
-      .filter(item => item && typeof item.name === 'string')
-      .map(item => ({
-        id: item.name as string,
-        label: item.name as string,
-        description: item.details?.family,
-      })),
-  ));
-};
-
 const providerConfigurations: ProviderConfiguration[] = [
+  {
+    metadata: {
+      id: 'gemini',
+      label: 'Google Gemini',
+      requiresApiKey: true,
+      docsUrl: 'https://ai.google.dev/gemini-api/docs',
+    },
+    // Auto-updating alias that Google keeps pointed at its newest Flash release, which is the
+    // most capable model on the Gemini API free tier. Using the alias means the app tracks new
+    // Flash generations without a code change (Google gives 2 weeks' notice before re-pointing).
+    defaultModel: 'gemini-flash-latest',
+    fallbackModels: [
+      {
+        id: 'gemini-flash-latest',
+        label: 'gemini-flash-latest',
+        description: 'Newest Gemini Flash (free tier); auto-updates to each new Flash release',
+      },
+      {
+        id: 'gemini-flash-lite-latest',
+        label: 'gemini-flash-lite-latest',
+        description: 'Newest Flash-Lite (free tier); fastest, highest free-tier rate limits',
+      },
+    ],
+    modelEndpoint: {
+      url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+      requiresApiKey: true,
+      buildRequestInit: ({ apiKey }) => {
+        if (!apiKey || apiKey.trim() === '') {
+          return null;
+        }
+        return {
+          method: 'GET',
+          headers: { 'x-goog-api-key': apiKey.trim() },
+        };
+      },
+      parse: parseGeminiModels,
+    },
+  },
   {
     metadata: {
       id: 'openai',
@@ -352,6 +260,7 @@ const providerConfigurations: ProviderConfiguration[] = [
           headers: {
             'x-api-key': apiKey.trim(),
             'anthropic-version': ANTHROPIC_API_VERSION,
+            'anthropic-dangerous-direct-browser-access': 'true',
           },
         };
       },
@@ -386,6 +295,17 @@ const embeddingProviderConfigurations: Array<{
 }> = [
   {
     metadata: {
+      id: 'gemini',
+      label: 'Google Gemini',
+      requiresApiKey: true,
+      docsUrl: 'https://ai.google.dev/gemini-api/docs/embeddings',
+      // Gemini's OpenAI-compatible surface accepts the same {model, input} body and Bearer key.
+      defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/embeddings',
+    },
+    defaultModel: 'gemini-embedding-001',
+  },
+  {
+    metadata: {
       id: 'openai',
       label: 'OpenAI',
       requiresApiKey: true,
@@ -403,16 +323,6 @@ const embeddingProviderConfigurations: Array<{
       defaultEndpoint: 'https://openrouter.ai/api/v1/embeddings',
     },
     defaultModel: 'text-embedding-3-small',
-  },
-  {
-    metadata: {
-      id: 'deepseek',
-      label: 'DeepSeek',
-      requiresApiKey: true,
-      docsUrl: 'https://platform.deepseek.com/docs',
-      defaultEndpoint: 'https://api.deepseek.com/v1/embeddings',
-    },
-    defaultModel: 'deepseek-embedding',
   },
   {
     metadata: {

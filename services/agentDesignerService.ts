@@ -1,7 +1,7 @@
 
 
 import type { ProgressUpdate, AgentDesignerOutput, AgentDesignerSettings, AgentSystemPlan } from '../types';
-import { generateText } from './geminiService';
+import { generateText } from './aiService';
 import { AGENT_DESIGNER_PROMPT_TEMPLATE, MAX_CONTENT_CHAR_SIZE } from '../constants';
 import { processTranscript } from './summarizationService';
 import { cleanAndParseJson } from '../utils';

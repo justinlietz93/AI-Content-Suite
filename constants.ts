@@ -35,8 +35,8 @@ import { AGENT_DESIGNER_PROMPT_TEMPLATE } from './prompts/agentDesigner/index';
 export { DEFAULT_PROVIDER_MODELS, DEFAULT_EMBEDDING_MODELS };
 
 export const INITIAL_AI_PROVIDER_SETTINGS: AIProviderSettings = {
-  selectedProvider: 'openai',
-  selectedModel: DEFAULT_PROVIDER_MODELS.openai,
+  selectedProvider: 'gemini',
+  selectedModel: DEFAULT_PROVIDER_MODELS.gemini,
   apiKeys: {},
   featureModelPreferences: undefined,
   maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens,
@@ -45,12 +45,12 @@ export const INITIAL_AI_PROVIDER_SETTINGS: AIProviderSettings = {
 
 // Approximate token estimation: 1 token ~ 4 characters.
 // Target chunk size for LLM processing. Drastically increased to maximize model's context window.
-// Aiming for ~112.5k tokens (450k chars) within the 128k token limit of gemini-2.5-flash.
+// Aiming for ~112.5k tokens (450k chars) per chunk; fits the 1M-token Gemini Flash context and most 128k+ models.
 export const TARGET_CHUNK_CHAR_SIZE = 450000; 
 // Overlap characters to maintain context between chunks, adjusted for new chunk size (10%).
 export const CHUNK_OVERLAP_CHAR_SIZE = 45000; 
 // Maximum character size for a single prompt's user-provided content before summarization is triggered.
-// gemini-2.5-flash has a 1M token limit. 1 token ~ 4 chars.
+// Gemini Flash models have a 1M token limit. 1 token ~ 4 chars.
 // Set a safe limit of ~800k tokens for user content, allowing space for the prompt template.
 export const MAX_CONTENT_CHAR_SIZE = 3200000;
 
@@ -143,8 +143,8 @@ export const INITIAL_CHAT_SETTINGS: ChatSettings = {
         collection: '',
         topK: 5,
         embedding: {
-            provider: 'openai',
-            model: DEFAULT_EMBEDDING_MODELS.openai,
+            provider: 'gemini',
+            model: DEFAULT_EMBEDDING_MODELS.gemini,
             apiKey: undefined,
             baseUrl: '',
         },

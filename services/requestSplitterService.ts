@@ -1,7 +1,7 @@
 
 
 import type { ProgressUpdate, RequestSplitterOutput, RequestSplitterSettings, SplitPlanJson, SplitPlanPrompt } from '../types';
-import { generateText } from './geminiService';
+import { generateText } from './aiService';
 import { REQUEST_SPLITTER_PLANNING_PROMPT_TEMPLATE, REQUEST_SPLITTER_GENERATION_PROMPT_TEMPLATE, MAX_CONTENT_CHAR_SIZE } from '../constants';
 import { processTranscript } from './summarizationService';
 import { cleanAndParseJson } from '../utils';
