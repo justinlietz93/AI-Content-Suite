@@ -1,3 +1,19 @@
+/**
+ * PDF text extraction: native text layer first, OCR only for pages that need it.
+ *
+ * Purpose: turn an uploaded PDF into plain text for the summarizer and other tools. Digital PDFs
+ * already carry a text layer that pdf.js reads in milliseconds; only scanned/image-only pages are
+ * rendered to a canvas and passed to Tesseract OCR. Previously every page of every PDF was OCR'd,
+ * which was slow and less accurate than the embedded text.
+ *
+ * External dependencies: `pdfjs-dist` (worker loaded from jsDelivr, version-pinned to the npm
+ * package), `tesseract.js` (WASM workers, created lazily only when a page needs OCR).
+ * Fallback semantics: a page whose text layer has fewer than `MIN_TEXT_LAYER_CHARS` meaningful
+ * characters is OCR'd. A page that fails both paths is recorded inline as an error marker instead
+ * of failing the whole document.
+ * Timeout strategy: none fixed; cancellation via `AbortSignal` stops scheduling new pages and the
+ * `finally` block always terminates OCR workers.
+ */
 import * as pdfjsLib from 'pdfjs-dist';
 import Tesseract from 'tesseract.js';
 
@@ -8,149 +24,163 @@ export interface OcrProgress {
   totalPages: number;
 }
 
-// Set the worker source for pdf.js from the jsDelivr CDN for better reliability.
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs`;
 
+/** Pages with less embedded text than this (non-whitespace chars) are treated as scanned. */
+export const MIN_TEXT_LAYER_CHARS = 40;
+
+const OCR_RENDER_SCALE = 2.0;
+
+type PageResult = { text: string; pageNum: number; method: 'text' | 'ocr' | 'error' };
+
+const readFileBytes = (file: File): Promise<Uint8Array> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(file);
+  });
+
 /**
- * Extracts text from a PDF file using a parallelized OCR process.
- * @param file The PDF file to process.
- * @param onProgress A callback function to report progress.
- * @param signal Optional abort signal; cancellation stops scheduling new pages and releases workers.
- * @returns A promise that resolves with the extracted text as a string.
- * @throws AbortError when cancelled; Error for invalid/corrupt PDFs. Individual page failures are
- *   recorded inline in the output instead of failing the whole document.
+ * Joins pdf.js text items into lines, honouring the end-of-line flags pdf.js reports.
+ *
+ * @param items - `getTextContent().items` from pdf.js.
+ * @returns Page text.
+ */
+export const textItemsToString = (items: Array<{ str?: string; hasEOL?: boolean }>): string =>
+  items.map(item => (item.str ?? '') + (item.hasEOL ? '\n' : '')).join('').replace(/[ \t]+\n/g, '\n').trim();
+
+/**
+ * Extracts text from a PDF, using the embedded text layer where present and OCR elsewhere.
+ *
+ * @param file - The PDF file to process.
+ * @param onProgress - Progress callback (may throw `AbortError` to cancel).
+ * @param signal - Optional abort signal; cancellation stops scheduling pages and releases workers.
+ * @returns The document text, pages separated by `--- Page Break ---`.
+ * @throws AbortError when cancelled; Error for invalid/corrupt PDFs.
+ * @remarks Side effects: spawns Tesseract web workers only if some page lacks a text layer.
  */
 export const ocrPdf = async (
-    file: File,
-    onProgress: (update: OcrProgress) => void,
-    signal?: AbortSignal,
+  file: File,
+  onProgress: (update: OcrProgress) => void,
+  signal?: AbortSignal,
 ): Promise<string> => {
-    const throwIfAborted = () => {
-        if (signal?.aborted) throw new DOMException('Aborted by user', 'AbortError');
-    };
-    throwIfAborted();
-    onProgress({ status: 'Initializing OCR engine...', progress: 0, page: 0, totalPages: 0 });
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw new DOMException('Aborted by user', 'AbortError');
+  };
+  throwIfAborted();
+  onProgress({ status: 'Loading PDF...', progress: 0, page: 0, totalPages: 0 });
 
-    // Determine a reasonable level of parallelism, capping at 4 to avoid overwhelming the system.
-    const concurrency = navigator.hardwareConcurrency ? Math.max(1, Math.min(navigator.hardwareConcurrency, 4)) : 2;
-    
-    // 1. Setup Tesseract scheduler and workers for parallel processing. The scheduler is always
-    // terminated in `finally` so workers are not leaked on errors or cancellation.
-    const scheduler = Tesseract.createScheduler();
-    try {
-        const workerPromises = Array.from({ length: concurrency }, () => Tesseract.createWorker('eng'));
-        // Await for all workers to be fully initialized.
-        const workers = await Promise.all(workerPromises);
-        // Add the initialized workers to the scheduler.
-        for (const worker of workers) {
-            scheduler.addWorker(worker);
-        }
-    
-        onProgress({ status: `Loading PDF with ${concurrency} parallel workers...`, progress: 0.02, page: 0, totalPages: 0 });
-
-        // 2. Load PDF document from the file
-        const fileReader = new FileReader();
-        const typedArray = await new Promise<Uint8Array>((resolve, reject) => {
-            fileReader.onload = () => resolve(new Uint8Array(fileReader.result as ArrayBuffer));
-            fileReader.onerror = reject;
-            fileReader.readAsArrayBuffer(file);
-        });
-
-        let pdf;
-        try {
-            pdf = await pdfjsLib.getDocument(typedArray).promise;
-        } catch (error: any) {
-            console.error("Error loading PDF document:", error);
-            // Check for specific PDF parsing errors and provide a user-friendly message.
-            if (error.name === 'InvalidPDFException' || (error.message && error.message.includes('Invalid PDF structure'))) {
-                throw new Error(`The file "${file.name}" appears to be corrupted or is not a valid PDF. Please try a different file.`);
-            }
-            // Re-throw other types of errors
-            throw error;
-        }
-    
-        const totalPages = pdf.numPages;
-        let completedPages = 0;
-
-        onProgress({ status: `Loaded PDF with ${totalPages} pages.`, progress: 0.05, page: 0, totalPages });
-
-        // 3. Recognize pages with a bounded pool. Starting every page at once rendered all
-        // canvases simultaneously (2x scale), which exhausts memory on long PDFs.
-        const processPage = async (pageNum: number): Promise<{ text: string; pageNum: number }> => {
-            throwIfAborted();
-            try {
-                // Render the PDF page to an in-memory canvas
-                const page = await pdf.getPage(pageNum);
-                // Using a moderate scale is a good balance of accuracy and performance.
-                const viewport = page.getViewport({ scale: 2.0 });
-                const canvas = document.createElement('canvas');
-                canvas.width = viewport.width;
-                canvas.height = viewport.height;
-                const context = canvas.getContext('2d', { willReadFrequently: true });
-            
-                if (!context) {
-                    throw new Error(`Could not get 2D context for page ${pageNum}`);
-                }
-            
-                await page.render({ canvasContext: context, viewport: viewport }).promise;
-
-                // Add the recognition job to the scheduler, which will assign it to an available worker.
-                const { data: { text } } = await scheduler.addJob('recognize', canvas);
-            
-                // Atomically update progress
-                completedPages++;
-                onProgress({
-                    status: `Recognizing... Page ${completedPages} of ${totalPages}`,
-                    // OCR is ~90% of the work after loading
-                    progress: 0.05 + (completedPages / totalPages) * 0.90,
-                    page: completedPages,
-                    totalPages
-                });
-            
-                return { text, pageNum };
-            } catch (error) {
-                if (error instanceof DOMException && error.name === 'AbortError') {
-                    throw error;
-                }
-                console.error(`Failed to process page ${pageNum}:`, error);
-                completedPages++;
-                onProgress({
-                    status: `Skipping page ${completedPages} of ${totalPages} due to error.`,
-                    progress: 0.05 + (completedPages / totalPages) * 0.90,
-                    page: completedPages,
-                    totalPages
-                });
-                return { text: `\n\n[Error processing page ${pageNum}: OCR failed for this page.]\n\n`, pageNum };
-            }
-        };
-
-        // 4. Run the pool: `concurrency` lanes each pull the next page number until none remain.
-        const pageResults: Array<{ text: string; pageNum: number }> = [];
-        let nextPage = 1;
-        const lanes = Array.from({ length: Math.min(concurrency, totalPages) }, async () => {
-            while (nextPage <= totalPages) {
-                const pageNum = nextPage++;
-                pageResults.push(await processPage(pageNum));
-            }
-        });
-        await Promise.all(lanes);
-
-        throwIfAborted();
-        onProgress({ status: 'Finalizing and cleaning up...', progress: 0.98, page: totalPages, totalPages });
-
-        // 6. Assemble the final text, ensuring pages are in the correct order
-        const sortedResults = pageResults.sort((a, b) => a.pageNum - b.pageNum);
-        const fullText = sortedResults
-            .map(result => result.text)
-            .join('\n\n--- Page Break ---\n\n');
-        
-        onProgress({ status: 'OCR Complete.', progress: 1, page: totalPages, totalPages });
-
-        return fullText;
-    } finally {
-        // 5. Always release Tesseract workers (success, failure, or cancellation).
-        await scheduler.terminate().catch((error: unknown) => {
-            console.warn('Failed to terminate OCR workers cleanly.', error);
-        });
+  let pdf: Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>;
+  try {
+    pdf = await pdfjsLib.getDocument(await readFileBytes(file)).promise;
+  } catch (error: any) {
+    console.error('Error loading PDF document:', error);
+    if (error?.name === 'InvalidPDFException' || error?.message?.includes('Invalid PDF structure')) {
+      throw new Error(`The file "${file.name}" appears to be corrupted or is not a valid PDF. Please try a different file.`);
     }
+    throw error;
+  }
+
+  const totalPages = pdf.numPages;
+  const concurrency = navigator.hardwareConcurrency ? Math.max(1, Math.min(navigator.hardwareConcurrency, 4)) : 2;
+  let scheduler: Tesseract.Scheduler | null = null;
+  let schedulerReady: Promise<Tesseract.Scheduler> | null = null;
+  let completedPages = 0;
+  let ocrPages = 0;
+
+  // Created on first scanned page only; shared by all lanes.
+  const getScheduler = (): Promise<Tesseract.Scheduler> => {
+    if (!schedulerReady) {
+      schedulerReady = (async () => {
+        onProgress({ status: `Starting OCR engine (${concurrency} workers) for scanned pages...`, progress: 0.05, page: completedPages, totalPages });
+        const created = Tesseract.createScheduler();
+        scheduler = created;
+        const workers = await Promise.all(Array.from({ length: concurrency }, () => Tesseract.createWorker('eng')));
+        workers.forEach(worker => created.addWorker(worker));
+        return created;
+      })();
+    }
+    return schedulerReady;
+  };
+
+  const reportPage = (status: string) => {
+    completedPages++;
+    onProgress({
+      status,
+      progress: 0.05 + (completedPages / totalPages) * 0.9,
+      page: completedPages,
+      totalPages,
+    });
+  };
+
+  const processPage = async (pageNum: number): Promise<PageResult> => {
+    throwIfAborted();
+    try {
+      const page = await pdf.getPage(pageNum);
+      const layerText = textItemsToString((await page.getTextContent()).items as Array<{ str?: string; hasEOL?: boolean }>);
+      if (layerText.replace(/\s/g, '').length >= MIN_TEXT_LAYER_CHARS) {
+        page.cleanup();
+        reportPage(`Read text layer: page ${completedPages + 1} of ${totalPages}`);
+        return { text: layerText, pageNum, method: 'text' };
+      }
+
+      const viewport = page.getViewport({ scale: OCR_RENDER_SCALE });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        throw new Error(`Could not get 2D context for page ${pageNum}`);
+      }
+      await page.render({ canvasContext: context, viewport }).promise;
+      throwIfAborted();
+      const { data: { text } } = await (await getScheduler()).addJob('recognize', canvas);
+      page.cleanup();
+      ocrPages++;
+      reportPage(`OCR: page ${completedPages + 1} of ${totalPages}`);
+      return { text, pageNum, method: 'ocr' };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw error;
+      }
+      console.error(`Failed to process page ${pageNum}:`, error);
+      reportPage(`Skipping page ${completedPages + 1} of ${totalPages} due to error.`);
+      return { text: `\n\n[Error processing page ${pageNum}: text extraction failed for this page.]\n\n`, pageNum, method: 'error' };
+    }
+  };
+
+  try {
+    // Bounded pool: `concurrency` lanes pull the next page number until none remain, so at most
+    // `concurrency` canvases exist at once.
+    const results: PageResult[] = [];
+    let nextPage = 1;
+    await Promise.all(Array.from({ length: Math.min(concurrency, totalPages) }, async () => {
+      while (nextPage <= totalPages) {
+        const pageNum = nextPage++;
+        results.push(await processPage(pageNum));
+      }
+    }));
+    throwIfAborted();
+
+    const fullText = results
+      .sort((a, b) => a.pageNum - b.pageNum)
+      .map(result => result.text)
+      .join('\n\n--- Page Break ---\n\n');
+    onProgress({
+      status: ocrPages > 0 ? `Done (${ocrPages} of ${totalPages} pages needed OCR).` : 'Done (text layer).',
+      progress: 1,
+      page: totalPages,
+      totalPages,
+    });
+    return fullText;
+  } finally {
+    const activeScheduler = scheduler as Tesseract.Scheduler | null;
+    if (activeScheduler) {
+      await activeScheduler.terminate().catch((error: unknown) => {
+        console.warn('Failed to terminate OCR workers cleanly.', error);
+      });
+    }
+    await pdf.destroy().catch((error: unknown) => console.warn('Failed to release PDF document.', error));
+  }
 };

@@ -19,7 +19,9 @@ export const readFileAsText = (file: File): Promise<string> => {
  * @returns A promise that resolves to a message part object understood by supported providers.
  */
 export const fileToGenerativePart = async (file: File): Promise<any> => {
-    if (file.type.startsWith('image/')) {
+    // Images and PDFs are binary: reading them as text produced garbage. They travel as inline
+    // media; adapters that cannot accept a given type describe it in text instead.
+    if (file.type.startsWith('image/') || file.type === 'application/pdf') {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {

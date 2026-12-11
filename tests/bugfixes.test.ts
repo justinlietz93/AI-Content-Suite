@@ -62,3 +62,33 @@ describe('misc regressions', () => {
     expect(models.map(model => model.id).sort()).toEqual(['gemini-flash-latest', 'gemini-flash-lite-latest']);
   });
 });
+
+describe('per-run provider pinning', () => {
+  it('keeps a run on the provider it started with after the global config changes', async () => {
+    console.info('Proves switching tools mid-run (which changes the global config) cannot redirect an in-flight job.');
+    const { bindProviderConfigToSignal, callProvider, setActiveProviderConfig } = await import('../services/providerClient');
+    const { vi } = await import('vitest');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const controller = new AbortController();
+    bindProviderConfigToSignal(controller.signal, { providerId: 'gemini', model: 'gemini-flash-lite-latest', apiKey: 'g' });
+    setActiveProviderConfig({ providerId: 'openai', model: 'gpt-4o-mini', apiKey: 'o' });
+
+    await callProvider({ messages: [{ role: 'user', content: 'hi' }], signal: controller.signal });
+    expect(fetchMock.mock.calls[0][0]).toContain('/models/gemini-flash-lite-latest:generateContent');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('PDF text layer', () => {
+  it('joins pdf.js text items using end-of-line flags', async () => {
+    console.info('Proves embedded PDF text is reassembled into lines without OCR.');
+    const { textItemsToString } = await import('../services/ocrService');
+    expect(textItemsToString([{ str: 'Hello', hasEOL: false }, { str: ' world', hasEOL: true }, { str: 'Line 2' }]))
+      .toBe('Hello world\nLine 2');
+  });
+});

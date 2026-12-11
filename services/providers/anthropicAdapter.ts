@@ -12,8 +12,14 @@
  */
 import { GENERATION_DEFAULTS } from '../../config/generationConfig';
 import { ANTHROPIC_API_VERSION } from '../../config/providerConfig';
-import type { AdapterCallContext, ProviderTextResponse } from './types';
+import type { AdapterCallContext, ProviderAttachment, ProviderTextResponse } from './types';
+import { describeAttachmentsAsText } from './types';
 import { collectNormalizedParts, createCollector, extractFirstNonEmpty, finalizeCollector } from './responseNormalizer';
+
+const isAnthropicMedia = (item: ProviderAttachment): boolean =>
+  item.mimeType === 'application/pdf' || /^image\/(png|jpeg|gif|webp)$/.test(item.mimeType);
+
+const textBlock = (text: string) => (text ? [{ type: 'text', text }] : []);
 
 /** Anthropic caps temperature at 1.0, whereas the app's slider allows up to 2.0. */
 const ANTHROPIC_MAX_TEMPERATURE = 1;
@@ -38,12 +44,12 @@ export const buildAnthropicBody = (context: AdapterCallContext): Record<string, 
       role: msg.role === 'assistant' ? 'assistant' : 'user',
       content: [
         ...(msg.role === 'user'
-          ? (msg.attachments ?? []).map(item => ({
-              type: 'image',
+          ? (msg.attachments ?? []).filter(isAnthropicMedia).map(item => ({
+              type: item.mimeType === 'application/pdf' ? 'document' : 'image',
               source: { type: 'base64', media_type: item.mimeType, data: item.data },
             }))
           : []),
-        ...(msg.content ? [{ type: 'text', text: msg.content }] : []),
+        ...textBlock(msg.content + describeAttachmentsAsText((msg.attachments ?? []).filter(item => !isAnthropicMedia(item) || msg.role !== 'user'))),
       ],
     }));
 

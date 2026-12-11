@@ -18,7 +18,7 @@ import {
 } from './constants';
 import { TABS, DESCRIPTION_TEXT, getButtonText } from './constants/uiConstants';
 import { handleSubmission } from './services/submissionService';
-import { setActiveProviderConfig } from './services/aiService';
+import { bindProviderConfigToSignal, setActiveProviderConfig } from './services/aiService';
 import { AI_PROVIDERS, fetchModelsForProvider } from './services/providerRegistry';
 import {
   downloadReasoningArtifact,
@@ -119,15 +119,24 @@ const App: React.FC = () => {
 
   useStarfield('space-background');
 
+  /** Provider/model/key/token ceiling that a run in `mode` should use. */
+  const buildProviderConfigForMode = useCallback(
+    (mode: Mode) => {
+      const { providerId, model } = resolveProviderForMode(mode);
+      return {
+        providerId,
+        model,
+        apiKey: aiProviderSettings.apiKeys?.[providerId],
+        maxOutputTokens: aiProviderSettings.maxOutputTokens,
+      };
+    },
+    [aiProviderSettings, resolveProviderForMode],
+  );
+
   useEffect(() => {
-    const { providerId, model } = resolveProviderForMode(activeMode);
-    setActiveProviderConfig({
-      providerId,
-      model,
-      apiKey: aiProviderSettings.apiKeys?.[providerId],
-      maxOutputTokens: aiProviderSettings.maxOutputTokens,
-    });
-  }, [activeMode, aiProviderSettings, resolveProviderForMode]);
+    // Global config drives labels/report footers; each run additionally pins its own config.
+    setActiveProviderConfig(buildProviderConfigForMode(activeMode));
+  }, [activeMode, buildProviderConfigForMode]);
 
   // Effect to handle state changes for cancellation
   // --- MEMOS ---
@@ -210,6 +219,8 @@ const App: React.FC = () => {
     const modeAtSubmission = activeMode;
     const controller = new AbortController();
     abortControllersRef.current[modeAtSubmission] = controller;
+    // Pin the provider for the whole multi-step run so switching tools mid-run cannot change it.
+    bindProviderConfigToSignal(controller.signal, buildProviderConfigForMode(modeAtSubmission));
 
     const stateForMode = getStateForMode(modeAtSubmission);
 
@@ -252,7 +263,17 @@ const App: React.FC = () => {
       .catch(() => {
         // Errors are handled within handleSubmission
       });
-  }, [activeMode, chatSettings, getStateForMode, setModeValue]);
+  }, [activeMode, buildProviderConfigForMode, chatSettings, getStateForMode, setModeValue]);
+
+  const handleChatRunStart = useCallback((controller: AbortController) => {
+    abortControllersRef.current.chat = controller;
+  }, []);
+
+  const handleChatRunEnd = useCallback((controller: AbortController) => {
+    if (abortControllersRef.current.chat === controller) {
+      delete abortControllersRef.current.chat;
+    }
+  }, []);
 
   const handleChatSubmit = useChatSubmission({
     activeMode,
@@ -264,7 +285,14 @@ const App: React.FC = () => {
     chatFiles,
     getStateForMode,
     setModeValue,
+    onRunStart: handleChatRunStart,
+    onRunEnd: handleChatRunEnd,
   });
+
+  const handleChatStop = useCallback(() => {
+    abortControllersRef.current.chat?.abort();
+    delete abortControllersRef.current.chat;
+  }, []);
   
   const handleSavePromptPreset = useCallback(
     (name: string, prompt: string) => {
@@ -340,12 +368,12 @@ const App: React.FC = () => {
         closeMobileSidebar();
         return;
       }
-      handleReset(mode);
+      // Each tool keeps its own state (results, inputs, in-flight runs); navigating never wipes it.
       setActiveMode(mode);
       setIsReportModalOpen(false);
       closeMobileSidebar();
     },
-    [activeMode, closeMobileSidebar, handleReset],
+    [activeMode, closeMobileSidebar],
   );
 
   const showMainForm = activeMode !== 'chat' && (appState === 'idle' || appState === 'fileSelected');
@@ -370,9 +398,11 @@ const App: React.FC = () => {
     chatFiles,
     onChatFilesChange: (value: File[] | null) => setModeValue('chatFiles', value),
     onSubmit: handleChatSubmit,
+    onStop: handleChatStop,
     canSubmit,
     onOpenSettings: () => setIsSettingsModalOpen(true),
   }), [
+    handleChatStop,
     chatHistory,
     isStreamingResponse,
     chatInput,

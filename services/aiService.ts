@@ -28,6 +28,7 @@ export type { ProviderInfo } from './providerRegistry';
 export {
   setActiveProviderConfig,
   getActiveProviderConfig,
+  bindProviderConfigToSignal,
   getActiveProviderLabel,
   getActiveModelName,
 } from './providerClient';

@@ -16,6 +16,8 @@ export interface ChatInterfaceProps {
     chatFiles: File[] | null;
     onChatFilesChange: (files: File[] | null) => void;
     onSubmit: (e?: FormEvent<HTMLFormElement>) => void;
+    /** Stops the streaming reply; the text received so far is kept. */
+    onStop?: () => void;
     canSubmit: boolean;
     onOpenSettings: () => void;
 }
@@ -29,7 +31,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     history, isStreaming,
     chatInput, onChatInputChange,
     chatFiles, onChatFilesChange,
-    onSubmit, canSubmit, onOpenSettings
+    onSubmit, onStop, canSubmit, onOpenSettings
 }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isDraggingOver, setIsDraggingOver] = React.useState(false);
@@ -106,9 +108,15 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                     rows={1}
                     disabled={isStreaming}
                 />
-                <button type="submit" disabled={!canSubmit} className="px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-surface h-full">
-                    <SendIcon className="w-4 h-4" />
-                </button>
+                {isStreaming && onStop ? (
+                    <button type="button" onClick={onStop} aria-label="Stop response" className="px-4 py-2 bg-destructive text-destructive-foreground font-semibold rounded-lg hover:bg-destructive/80 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-surface h-full text-sm">
+                        Stop
+                    </button>
+                ) : (
+                    <button type="submit" disabled={!canSubmit} aria-label="Send message" className="px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-surface h-full">
+                        <SendIcon className="w-4 h-4" />
+                    </button>
+                )}
             </form>
         </div>
     );

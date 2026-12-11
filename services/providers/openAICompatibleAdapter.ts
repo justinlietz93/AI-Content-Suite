@@ -39,14 +39,19 @@ const toChatMessages = (messages: ProviderMessages, supportsImages: boolean) =>
     if (attachments.length === 0 || message.role === 'system') {
       return { role: message.role, content: message.content };
     }
-    if (!supportsImages || message.role !== 'user') {
-      return { role: message.role, content: message.content + describeAttachmentsAsText(attachments) };
+    const images = supportsImages && message.role === 'user'
+      ? attachments.filter(item => item.mimeType.startsWith('image/'))
+      : [];
+    const others = attachments.filter(item => !images.includes(item));
+    const text = message.content + describeAttachmentsAsText(others);
+    if (images.length === 0) {
+      return { role: message.role, content: text };
     }
     return {
       role: message.role,
       content: [
-        ...(message.content ? [{ type: 'text', text: message.content }] : []),
-        ...attachments.map(item => ({
+        ...(text ? [{ type: 'text', text }] : []),
+        ...images.map(item => ({
           type: 'image_url',
           image_url: { url: `data:${item.mimeType};base64,${item.data}` },
         })),

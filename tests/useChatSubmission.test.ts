@@ -109,6 +109,8 @@ const createParams = (
     chatFiles: overrides.chatFiles ?? state.chatFiles ?? null,
     getStateForMode,
     setModeValue,
+    onRunStart: overrides.onRunStart,
+    onRunEnd: overrides.onRunEnd,
   };
 };
 
@@ -280,6 +282,7 @@ describe('useChatSubmission', () => {
       systemInstruction: 'Be helpful',
       vectorStoreSettings: params.chatSettings.vectorStore,
       generation: params.chatSettings.generation,
+      signal: expect.any(AbortSignal),
       onUpdate: expect.any(Function),
     });
     expect(state.chatHistory).toHaveLength(2);
@@ -422,6 +425,7 @@ describe('useChatSubmission', () => {
       systemInstruction: 'Be helpful',
       vectorStoreSettings: params.chatSettings.vectorStore,
       generation: params.chatSettings.generation,
+      signal: expect.any(AbortSignal),
       onUpdate: expect.any(Function),
     });
     expect(state.chatFiles).toBeNull();
@@ -522,5 +526,28 @@ describe('useChatSubmission', () => {
     expect(state.error).toEqual({ message: 'Chat failed: Network issue' });
     expect(state.isStreamingResponse).toBe(false);
     consoleError.mockRestore();
+  });
+
+  it('keeps the partial reply when the user stops a streaming response', async () => {
+    console.info('Proves Stop preserves text already streamed and exposes the run controller to the caller.');
+    const state = createWorkspaceState();
+    const onRunStart = vi.fn();
+    const onRunEnd = vi.fn();
+    const params = createParams(state, { chatInput: 'Tell me a story', onRunStart, onRunEnd });
+    sendChatMessageMock.mockImplementation(async ({ onUpdate }) => {
+      onUpdate?.({ text: 'Once upon a', thinking: [] });
+      throw new DOMException('Stopped', 'AbortError');
+    });
+
+    const { result } = renderHook(() => useChatSubmission(params));
+    await act(async () => {
+      await result.current();
+    });
+
+    expect(onRunStart).toHaveBeenCalledWith(expect.any(AbortController));
+    expect(onRunEnd).toHaveBeenCalledWith(onRunStart.mock.calls[0][0]);
+    expect(state.chatHistory).toHaveLength(2);
+    expect(state.chatHistory[1].parts).toEqual([{ text: 'Once upon a' }]);
+    expect(state.error).toBeNull();
   });
 });

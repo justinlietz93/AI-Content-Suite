@@ -90,7 +90,46 @@ export const setActiveProviderConfig = (config: {
   };
 };
 
-export const getActiveProviderConfig = (): ActiveProviderConfig => ({ ...ensureConfig() });
+/**
+ * Provider configurations pinned to a run's AbortSignal. Every service already threads the run's
+ * signal into each provider call, so the signal doubles as a run identity: a multi-step job keeps
+ * the provider/model/key it started with even if the user switches tools (which changes the global
+ * active config) mid-run. Weak keys mean finished runs are garbage-collected automatically.
+ */
+const signalBoundConfigs = new WeakMap<AbortSignal, ActiveProviderConfig>();
+
+/**
+ * Pins a provider configuration to every `callProvider` invocation that carries `signal`.
+ *
+ * @param signal - The run's abort signal (one per submission).
+ * @param config - Provider, model, API key, and token ceiling for that run.
+ * @remarks Side effects: stores the config in a WeakMap keyed by the signal.
+ */
+export const bindProviderConfigToSignal = (
+  signal: AbortSignal,
+  config: { providerId: AIProviderId; model?: string; apiKey?: string; maxOutputTokens?: number },
+): void => {
+  signalBoundConfigs.set(signal, {
+    providerId: config.providerId,
+    model: config.model?.trim() || DEFAULT_PROVIDER_MODELS[config.providerId],
+    apiKey: config.apiKey?.trim() || undefined,
+    maxOutputTokens: Number.isFinite(config.maxOutputTokens)
+      ? Math.max(1, Math.round(config.maxOutputTokens as number))
+      : GENERATION_DEFAULTS.maxOutputTokens,
+  });
+};
+
+/**
+ * Returns the configuration a call should use: the one pinned to its signal when present,
+ * otherwise the global active configuration.
+ *
+ * @param signal - Optional abort signal of the calling run.
+ * @returns A copy of the effective configuration.
+ */
+export const getActiveProviderConfig = (signal?: AbortSignal): ActiveProviderConfig => {
+  const bound = signal ? signalBoundConfigs.get(signal) : undefined;
+  return bound ? { ...bound } : { ...ensureConfig() };
+};
 
 export const getActiveProviderLabel = (): string => getProviderLabel(activeConfig.providerId);
 
@@ -139,7 +178,7 @@ export const callProvider = async ({ responseFormat = 'text', ...args }: Provide
     throw new DOMException('Aborted by user', 'AbortError');
   }
 
-  const config = ensureConfig();
+  const config = getActiveProviderConfig(args.signal);
   const providerLabel = getProviderLabel(config.providerId);
 
   if (requiresApiKey(config.providerId) && !config.apiKey) {

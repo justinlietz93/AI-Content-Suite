@@ -88,7 +88,7 @@ export const handleSubmission = async ({
 
     if (!isReadyForSubmit) return;
 
-    const activeProviderConfig = getActiveProviderConfig();
+    const activeProviderConfig = getActiveProviderConfig(signal);
     const providerInfo = AI_PROVIDERS.find(provider => provider.id === activeProviderConfig.providerId);
     if (providerInfo?.requiresApiKey && (!activeProviderConfig.apiKey || activeProviderConfig.apiKey.trim() === '')) {
       setError({ message: `${providerInfo.label} requires an API key. Please add it in settings before running this feature.` });
