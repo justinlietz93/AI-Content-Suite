@@ -323,7 +323,7 @@ export interface AgentDesignerOutput {
 // --- End Agent Designer types ---
 
 // --- New types for Provider & Embedding settings ---
-export type AIProviderId = 'openai' | 'openrouter' | 'xai' | 'deepseek' | 'anthropic' | 'ollama';
+export type AIProviderId = 'gemini' | 'openai' | 'openrouter' | 'xai' | 'deepseek' | 'anthropic' | 'ollama';
 
 export interface FeatureModelPreference {
   provider: AIProviderId;
@@ -346,7 +346,7 @@ export interface ModelOption {
   description?: string;
 }
 
-export type EmbeddingProviderId = 'openai' | 'openrouter' | 'deepseek' | 'ollama' | 'custom';
+export type EmbeddingProviderId = 'gemini' | 'openai' | 'openrouter' | 'ollama' | 'custom';
 
 export interface EmbeddingSettings {
   provider: EmbeddingProviderId;

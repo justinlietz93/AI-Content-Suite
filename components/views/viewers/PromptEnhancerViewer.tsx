@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { PromptEnhancerOutput } from '../../../types';
 import { enhanceCodeBlocks } from '../../../utils/uiUtils';
+import { renderMarkdownToSafeHtml } from '../../../utils/safeMarkdown';
 
 declare var marked: any;
 
@@ -14,7 +15,7 @@ export const PromptEnhancerViewer: React.FC<{ output: PromptEnhancerOutput }> = 
         if (activeTab === 'markdown' && markdownRef.current && typeof marked !== 'undefined') {
             try {
                 const formattedMarkdown = output.enhancedPromptMd.replace(/\\n/g, '\n');
-                markdownRef.current.innerHTML = marked.parse(formattedMarkdown);
+                markdownRef.current.innerHTML = renderMarkdownToSafeHtml(formattedMarkdown);
                 enhanceCodeBlocks(markdownRef.current);
             } catch(e) {
                 console.error("Markdown parsing failed:", e);

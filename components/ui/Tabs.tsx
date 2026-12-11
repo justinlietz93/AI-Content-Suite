@@ -10,7 +10,7 @@ interface Tab {
 }
 
 interface TabsProps {
-  tabs: Tab[];
+  tabs: readonly Tab[];
   activeTabId: string;
   onTabChange: (id: string) => void;
 }

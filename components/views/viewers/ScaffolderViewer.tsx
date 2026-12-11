@@ -6,6 +6,7 @@ import type { ScaffolderOutput, ScaffoldTreeItem } from '../../../types';
 import { ChevronRightIcon } from '../../icons/ChevronRightIcon';
 import { enhanceCodeBlocks } from '../../../utils/uiUtils';
 import { ScaffoldGraphView } from './ScaffoldGraphView';
+import { renderMarkdownToSafeHtml } from '../../../utils/safeMarkdown';
 
 declare var marked: any;
 
@@ -92,7 +93,7 @@ export const ScaffolderViewer: React.FC<{ output: ScaffolderOutput }> = ({ outpu
         if (selectedFile && promptDisplayRef.current && typeof marked !== 'undefined') {
             const formattedPrompt = selectedFile.prompt.replace(/\\n/g, '\n');
             const markdownContent = `\`\`\`javascript\n${formattedPrompt}\n\`\`\``;
-            promptDisplayRef.current.innerHTML = marked.parse(markdownContent);
+            promptDisplayRef.current.innerHTML = renderMarkdownToSafeHtml(markdownContent);
             enhanceCodeBlocks(promptDisplayRef.current);
         }
     }, [selectedFile]);
@@ -101,7 +102,7 @@ export const ScaffolderViewer: React.FC<{ output: ScaffolderOutput }> = ({ outpu
         if (activeTab === 'script' && scriptDisplayRef.current && typeof marked !== 'undefined') {
             const lang = output.scaffoldPlanJson.project.language === 'python' ? 'python' : 'bash';
             const markdownContent = `\`\`\`${lang}\n${output.scaffoldScript}\n\`\`\``;
-            scriptDisplayRef.current.innerHTML = marked.parse(markdownContent);
+            scriptDisplayRef.current.innerHTML = renderMarkdownToSafeHtml(markdownContent);
             enhanceCodeBlocks(scriptDisplayRef.current);
         }
     }, [activeTab, output.scaffoldScript, output.scaffoldPlanJson.project.language]);

@@ -9,6 +9,7 @@ import { CheckCircleIcon } from '../../icons/CheckCircleIcon';
 import { ChevronRightIcon } from '../../icons/ChevronRightIcon';
 import { ProcessingIcon } from '../../icons/ProcessingIcon';
 import { enhanceCodeBlocks } from '../../../utils/uiUtils';
+import { renderMarkdownToSafeHtml } from '../../../utils/safeMarkdown';
 
 
 declare var marked: any;
@@ -61,7 +62,7 @@ export const ChatViewer: React.FC<ChatViewerProps> = ({ history, isStreaming }) 
                 try {
                     const content = msg.parts.map(p => ('text' in p ? p.text : '')).join('');
                     if (content.trim()) {
-                        msgRef.innerHTML = marked.parse(content);
+                        msgRef.innerHTML = renderMarkdownToSafeHtml(content);
                         enhanceCodeBlocks(msgRef);
                     } else {
                         msgRef.innerHTML = '';
@@ -83,7 +84,7 @@ export const ChatViewer: React.FC<ChatViewerProps> = ({ history, isStreaming }) 
                     try {
                         const content = segment?.text ?? '';
                         if (content.trim()) {
-                            segmentRef.innerHTML = marked.parse(content);
+                            segmentRef.innerHTML = renderMarkdownToSafeHtml(content);
                             enhanceCodeBlocks(segmentRef);
                         } else {
                             segmentRef.innerHTML = '';

@@ -1,6 +1,6 @@
 
 import type { ProgressUpdate, StyleModelOutput } from '../types';
-import { generateText } from './geminiService';
+import { generateText } from './aiService';
 import { 
   TARGET_CHUNK_CHAR_SIZE, 
   CHUNK_OVERLAP_CHAR_SIZE,

@@ -8,7 +8,7 @@ import { processScaffoldingRequest } from './scaffolderService';
 import { processRequestSplitting } from './requestSplitterService';
 import { processPromptEnhancement } from './promptEnhancerService';
 import { processAgentDesign } from './agentDesignerService';
-import { generateSuggestions, getActiveProviderConfig } from './geminiService';
+import { generateSuggestions, getActiveProviderConfig } from './aiService';
 import { AI_PROVIDERS } from './providerRegistry';
 import { ocrPdf } from './ocrService';
 import type { ProcessedOutput, ProgressUpdate, AppState, ProcessingError, Mode, SummaryOutput, StyleModelOutput, RewriteLength, SummaryFormat, ReasoningSettings, ScaffolderSettings, RequestSplitterSettings, PromptEnhancerSettings, AgentDesignerSettings, ChatSettings } from '../types';
@@ -92,10 +92,12 @@ export const handleSubmission = async ({
     const providerInfo = AI_PROVIDERS.find(provider => provider.id === activeProviderConfig.providerId);
     if (providerInfo?.requiresApiKey && (!activeProviderConfig.apiKey || activeProviderConfig.apiKey.trim() === '')) {
       setError({ message: `${providerInfo.label} requires an API key. Please add it in settings before running this feature.` });
+      setAppState('error');
       return;
     }
     if (!activeProviderConfig.model || activeProviderConfig.model.trim() === '') {
       setError({ message: 'No model selected. Please choose a model in settings before running this feature.' });
+      setAppState('error');
       return;
     }
 
@@ -135,7 +137,7 @@ export const handleSubmission = async ({
                 message: `[${i + 1}/${currentFiles.length}] ${file.name}: ${ocrUpdate.status}`,
                 thinkingHint: ocrUpdate.totalPages > 0 ? `Page ${ocrUpdate.page} of ${ocrUpdate.totalPages}` : 'Preparing...'
               });
-            });
+            }, signal);
             const textWithContext = `--- DOCUMENT START: ${file.name} ---\n\n${ocrText}\n\n--- DOCUMENT END: ${file.name} ---`;
             processedTexts.push(textWithContext);
             if (['rewriter', 'reasoningStudio', 'scaffolder', 'requestSplitter', 'promptEnhancer', 'agentDesigner'].includes(activeMode)) {

@@ -1,5 +1,5 @@
 import type { ProgressUpdate, RewriterOutput, RewriteLength } from '../types';
-import { generateMultiModalContent } from './geminiService';
+import { generateMultiModalContent } from './aiService';
 import { REWRITER_PROMPT_TEMPLATE } from '../constants';
 
 export const processRewrite = async (

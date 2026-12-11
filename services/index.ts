@@ -7,7 +7,7 @@ export * from './scaffolderService';
 export * from './requestSplitterService';
 export * from './promptEnhancerService';
 export * from './agentDesignerService';
-export * from './geminiService';
+export * from './aiService';
 export * from './ocrService';
 export * from './validationService';
 export * from './reportGenerator';

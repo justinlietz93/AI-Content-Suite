@@ -6,9 +6,9 @@ import type { ProviderInfo } from '../services/providerRegistry';
 import type { ProviderTextResponse } from '../services/providerClient';
 import { getProviderLabel, requiresApiKey } from '../services/providerRegistry';
 import type { SetModeValue } from './useMainFormProps';
-import { sendChatMessage } from '../services/geminiService';
+import { sendChatMessage } from '../services/aiService';
 import { fileToGenerativePart } from '../utils/fileUtils';
-import { DEFAULT_PROVIDER_MODELS } from '../constants';
+import { resolveProviderSelection } from '../utils/providerSettings';
 
 interface UseChatSubmissionParams {
   activeMode: Mode;
@@ -33,17 +33,10 @@ export const useChatSubmission = ({
   getStateForMode,
   setModeValue,
 }: UseChatSubmissionParams) => {
-  const resolveChatProviderConfig = useCallback(() => {
-    const override = aiProviderSettings.featureModelPreferences?.chat;
-    const providerId = override?.provider ?? aiProviderSettings.selectedProvider;
-    const trimmedOverrideModel = override?.model?.trim();
-    const trimmedSelectedModel = aiProviderSettings.selectedModel?.trim();
-    const fallbackModel =
-      DEFAULT_PROVIDER_MODELS[providerId] ?? DEFAULT_PROVIDER_MODELS[aiProviderSettings.selectedProvider] ?? '';
-    const resolvedModel = trimmedOverrideModel || trimmedSelectedModel || fallbackModel;
-
-    return { providerId, model: resolvedModel };
-  }, [aiProviderSettings]);
+  const resolveChatProviderConfig = useCallback(
+    () => resolveProviderSelection(aiProviderSettings, 'chat'),
+    [aiProviderSettings],
+  );
 
   const mergeProviderUpdate = useCallback(
     (history: ChatMessage[], update: ProviderTextResponse): ChatMessage[] => {

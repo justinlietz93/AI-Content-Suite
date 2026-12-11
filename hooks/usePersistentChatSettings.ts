@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { ChatGenerationSettings, ChatSettings } from '../types';
 import { INITIAL_CHAT_SETTINGS } from '../constants';
+import { EMBEDDING_PROVIDERS } from '../services/providerRegistry';
+
+const EMBEDDING_PROVIDER_IDS = new Set<string>(EMBEDDING_PROVIDERS.map(provider => provider.id));
 
 const REASONING_EFFORT_VALUES = new Set(['low', 'medium', 'high']);
 
@@ -136,15 +139,17 @@ const getInitialChatSettings = (): ChatSettings => {
     const parsedVectorStore =
       parsed.vectorStore && typeof parsed.vectorStore === 'object' ? parsed.vectorStore : {};
 
+    const mergedEmbedding = defaults
+      ? { ...defaults.embedding, ...(parsedVectorStore.embedding ?? {}) }
+      : parsedVectorStore.embedding;
+    // A persisted embedding provider that no longer exists (e.g. the removed DeepSeek entry,
+    // which never had an embeddings API) resets to the default provider and model.
+    const embedding = defaults && mergedEmbedding && !EMBEDDING_PROVIDER_IDS.has(mergedEmbedding.provider)
+      ? { ...mergedEmbedding, provider: defaults.embedding.provider, model: defaults.embedding.model }
+      : mergedEmbedding;
+
     const mergedVectorStore = defaults
-      ? {
-          ...defaults,
-          ...parsedVectorStore,
-          embedding: {
-            ...defaults.embedding,
-            ...(parsedVectorStore.embedding ?? {}),
-          },
-        }
+      ? { ...defaults, ...parsedVectorStore, embedding }
       : parsedVectorStore;
 
     const mergedGeneration = mergeGenerationSettings((parsed as Record<string, unknown>).generation);

@@ -1,7 +1,7 @@
 
 
 import type { ProgressUpdate, ReasoningOutput, ReasoningSettings, ReasoningNode, ReasoningNodeType, ReasoningTree } from '../types';
-import { generateText, getActiveModelName, type GenerateTextConfig } from './geminiService';
+import { generateText, getActiveModelName, type GenerateTextConfig } from './aiService';
 // FIX: Corrected import path for reasoning prompts
 import * as Prompts from '../prompts/reasoning/index';
 import { processTranscript } from './summarizationService';

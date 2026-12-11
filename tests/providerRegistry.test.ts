@@ -37,7 +37,9 @@ afterEach(() => {
 
 describe('providerRegistry', () => {
   it('exposes the expected provider metadata', () => {
+    console.info('Proves Gemini is registered first (default provider) alongside the other providers.');
     expect(AI_PROVIDERS.map(provider => provider.id)).toEqual([
+      'gemini',
       'openai',
       'openrouter',
       'xai',
@@ -261,8 +263,8 @@ describe('providerRegistry', () => {
 
   it('falls back when fetch is not available in the environment', async () => {
     const originalFetch = globalThis.fetch;
-    // @ts-expect-error overriding fetch for test coverage
-    globalThis.fetch = undefined;
+    // Overriding fetch for test coverage of the no-fetch environment path.
+    (globalThis as { fetch?: typeof fetch }).fetch = undefined;
 
     try {
       registerProviderModels('openai', []);

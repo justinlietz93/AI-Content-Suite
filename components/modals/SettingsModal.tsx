@@ -394,7 +394,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           if (models.some(model => model.id === prev.selectedModel)) {
             return prev;
           }
-          return { ...prev, selectedModel: models[0].id };
+          // Prefer the provider's default model over whatever sorts first alphabetically.
+          const preferred = models.find(model => model.id === DEFAULT_PROVIDER_MODELS[providerId]) ?? models[0];
+          return { ...prev, selectedModel: preferred.id };
         });
       }
     } catch (error) {

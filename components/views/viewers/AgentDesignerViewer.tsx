@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { AgentDesignerOutput } from '../../../types';
 import { enhanceCodeBlocks } from '../../../utils/uiUtils';
+import { renderMermaidSvg } from '../../../utils/mermaidRenderer';
+import { renderMarkdownToSafeHtml } from '../../../utils/safeMarkdown';
 
 declare var marked: any;
 declare var mermaid: any;
@@ -18,7 +20,7 @@ export const AgentDesignerViewer: React.FC<{ output: AgentDesignerOutput }> = ({
         if (activeTab === 'markdown' && markdownRef.current && typeof marked !== 'undefined') {
             try {
                 const formattedMarkdown = output.designMarkdown.replace(/\\n/g, '\n');
-                markdownRef.current.innerHTML = marked.parse(formattedMarkdown);
+                markdownRef.current.innerHTML = renderMarkdownToSafeHtml(formattedMarkdown);
                 enhanceCodeBlocks(markdownRef.current);
             } catch(e) {
                 console.error("Markdown parsing failed:", e);
@@ -38,7 +40,7 @@ export const AgentDesignerViewer: React.FC<{ output: AgentDesignerOutput }> = ({
                 const mermaidCode = output.designFlowDiagram;
                 const uniqueId = `mermaid-agent-design-${Date.now()}`;
                 
-                mermaid.render(uniqueId, mermaidCode, (svgCode) => {
+                renderMermaidSvg(uniqueId, mermaidCode).then((svgCode) => {
                     if (mermaidContainerRef.current) {
                         mermaidContainerRef.current.innerHTML = svgCode;
                         const svgElement = mermaidContainerRef.current.querySelector('svg');
@@ -52,10 +54,15 @@ export const AgentDesignerViewer: React.FC<{ output: AgentDesignerOutput }> = ({
                                 minZoom: 0.1, maxZoom: 10, fit: true, center: true, contain: true,
                             });
                             setTimeout(() => {
-                                panZoomInstanceRef.current.resize();
-                                panZoomInstanceRef.current.center();
+                                panZoomInstanceRef.current?.resize();
+                                panZoomInstanceRef.current?.center();
                             }, 100);
                         }
+                    }
+                }).catch((e: unknown) => {
+                    console.error("Mermaid.js rendering failed:", e);
+                    if (mermaidContainerRef.current) {
+                        mermaidContainerRef.current.innerHTML = `<p class="text-red-400">Error rendering diagram. See console for details.</p>`;
                     }
                 });
             } catch (e) {

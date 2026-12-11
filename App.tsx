@@ -15,11 +15,10 @@ import {
   INITIAL_PROMPT_ENHANCER_SETTINGS,
   INITIAL_AGENT_DESIGNER_SETTINGS,
   INITIAL_CHAT_SETTINGS,
-  DEFAULT_PROVIDER_MODELS,
 } from './constants';
 import { TABS, DESCRIPTION_TEXT, getButtonText } from './constants/uiConstants';
 import { handleSubmission } from './services/submissionService';
-import { setActiveProviderConfig } from './services/geminiService';
+import { setActiveProviderConfig } from './services/aiService';
 import { AI_PROVIDERS, fetchModelsForProvider } from './services/providerRegistry';
 import {
   downloadReasoningArtifact,
@@ -122,22 +121,10 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const { providerId, model } = resolveProviderForMode(activeMode);
-    const providerIdFallback = aiProviderSettings.selectedProvider;
-    const modelFallback =
-      (aiProviderSettings.selectedModel && aiProviderSettings.selectedModel.trim()) ||
-      DEFAULT_PROVIDER_MODELS[providerIdFallback];
-
-    const resolvedProviderId = providerId ?? providerIdFallback;
-    const resolvedModel =
-      (model && model.trim()) ||
-      modelFallback ||
-      DEFAULT_PROVIDER_MODELS[resolvedProviderId];
-
-    const apiKey = aiProviderSettings.apiKeys?.[resolvedProviderId];
     setActiveProviderConfig({
-      providerId: resolvedProviderId,
-      model: resolvedModel,
-      apiKey,
+      providerId,
+      model,
+      apiKey: aiProviderSettings.apiKeys?.[providerId],
       maxOutputTokens: aiProviderSettings.maxOutputTokens,
     });
   }, [activeMode, aiProviderSettings, resolveProviderForMode]);
@@ -186,7 +173,7 @@ const App: React.FC = () => {
   const buttonText = useMemo(() => {
     return getButtonText(
       activeMode,
-      currentFiles,
+      currentFiles?.length ?? 0,
       summaryTextInput,
       reasoningPrompt,
       scaffolderPrompt,
@@ -364,7 +351,8 @@ const App: React.FC = () => {
   const showMainForm = activeMode !== 'chat' && (appState === 'idle' || appState === 'fileSelected');
   const showSubmitButton = activeMode !== 'chat' && canSubmit && appState !== 'completed' && appState !== 'error';
   const showResults = appState === 'completed' && !!processedData;
-  const showError = appState === 'error' && !!error;
+  // Chat never enters the 'error' app state (it streams inline), so show its errors whenever set.
+  const showError = !!error && (appState === 'error' || activeMode === 'chat');
 
   const mainFormProps = useMainFormProps({
     activeMode,
@@ -533,10 +521,10 @@ const App: React.FC = () => {
                     </details>
                   )}
                   <button
-                    onClick={() => handleReset()}
+                    onClick={() => (activeMode === 'chat' ? setModeValue('error', null) : handleReset())}
                     className="mt-4 w-full px-6 py-2 bg-red-700 text-white font-semibold rounded-lg hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-surface"
                   >
-                    Try Again
+                    {activeMode === 'chat' ? 'Dismiss' : 'Try Again'}
                   </button>
                 </div>
               )}

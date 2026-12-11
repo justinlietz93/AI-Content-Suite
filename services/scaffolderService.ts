@@ -3,7 +3,7 @@
 
 
 import type { ProgressUpdate, ScaffolderOutput, ScaffolderSettings, ScaffoldPlan, ScaffoldTreeItem } from '../types';
-import { generateText } from './geminiService';
+import { generateText } from './aiService';
 // FIX: Corrected import path for scaffolder prompts
 import { SCAFFOLDER_PLANNING_PROMPT_TEMPLATE, SCAFFOLDER_FILE_PROMPT_GENERATION_TEMPLATE } from '../prompts/scaffolder/index';
 import { MAX_CONTENT_CHAR_SIZE } from '../constants';

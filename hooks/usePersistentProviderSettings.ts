@@ -3,7 +3,7 @@ import type { AIProviderSettings, FeatureModelPreferences, Mode } from '../types
 import { DEFAULT_PROVIDER_MODELS, INITIAL_AI_PROVIDER_SETTINGS } from '../constants';
 import { GENERATION_DEFAULTS } from '../config/generationConfig';
 import { AI_PROVIDERS, getProviderLabel } from '../services/providerRegistry';
-import { sanitizeFeatureModelPreferences } from '../utils/providerSettings';
+import { resolveProviderSelection, sanitizeFeatureModelPreferences } from '../utils/providerSettings';
 
 const PROVIDER_SETTINGS_STORAGE_KEY = 'ai_content_suite_provider_settings';
 const AVAILABLE_PROVIDER_IDS = new Set(AI_PROVIDERS.map(provider => provider.id));
@@ -153,25 +153,7 @@ export const usePersistentProviderSettings = (activeMode?: Mode) => {
    * @remarks Side effects: none. Timeout and retry semantics: not applicable.
    */
   const resolveProviderForMode = useCallback(
-    (mode?: Mode) => {
-      const override = mode ? providerSettings.featureModelPreferences?.[mode] : undefined;
-      const providerId =
-        override && AVAILABLE_PROVIDER_IDS.has(override.provider)
-          ? override.provider
-          : providerSettings.selectedProvider;
-
-      const fallbackModel =
-        DEFAULT_PROVIDER_MODELS[providerId] ??
-        DEFAULT_PROVIDER_MODELS[providerSettings.selectedProvider];
-
-      const candidateModel = override?.model ?? providerSettings.selectedModel;
-      const trimmedModel = typeof candidateModel === 'string' ? candidateModel.trim() : '';
-
-      return {
-        providerId,
-        model: trimmedModel.length > 0 ? trimmedModel : fallbackModel,
-      };
-    },
+    (mode?: Mode) => resolveProviderSelection(providerSettings, mode),
     [providerSettings],
   );
 

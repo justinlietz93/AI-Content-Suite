@@ -1,16 +1,12 @@
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, '.', '');
-    const defaultApiKey = env.AI_CONTENT_SUITE_DEFAULT_API_KEY ?? env.API_KEY ?? '';
+export default defineConfig(() => {
+    // API keys are entered at runtime in AI Settings and kept in localStorage. Nothing is
+    // injected at build time, so no key can end up embedded in the shipped bundle.
     return {
       plugins: [react()],
-      define: {
-        'process.env.API_KEY': JSON.stringify(defaultApiKey),
-        'process.env.AI_CONTENT_SUITE_DEFAULT_API_KEY': JSON.stringify(defaultApiKey),
-      },
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),

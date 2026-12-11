@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 're
 import type { JSX } from 'react';
 import type { RequestSplitterOutput, SplitPlanPrompt } from '../../../types';
 import { enhanceCodeBlocks } from '../../../utils/uiUtils';
+import { renderMarkdownToSafeHtml } from '../../../utils/safeMarkdown';
 
 declare var marked: any;
 
@@ -154,7 +155,7 @@ export const RequestSplitterViewer: React.FC<{ output: RequestSplitterOutput }> 
     useEffect(() => {
         if (activeTab === 'prompts' && promptsRef.current && typeof marked !== 'undefined') {
             try {
-                promptsRef.current.innerHTML = marked.parse(output.orderedPromptsMd);
+                promptsRef.current.innerHTML = renderMarkdownToSafeHtml(output.orderedPromptsMd);
                 enhanceCodeBlocks(promptsRef.current);
             } catch(e) {
                 console.error("Markdown parsing failed:", e);

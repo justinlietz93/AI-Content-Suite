@@ -12,6 +12,7 @@ declare module 'react-force-graph-2d' {
   }
   export interface ForceGraphMethods<NodeType = any, LinkType = any> {
     d3Force: (...args: any[]) => any;
+    d3ReheatSimulation: () => void;
     zoomToFit: (ms?: number, padding?: number) => void;
     centerAt: (x: number, y: number, ms?: number) => void;
   }
