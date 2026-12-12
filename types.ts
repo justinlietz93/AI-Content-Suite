@@ -16,7 +16,8 @@ export type Mode =
   | 'requestSplitter'
   | 'promptEnhancer'
   | 'agentDesigner'
-  | 'chat';
+  | 'chat'
+  | 'promptLibrary';
 
 export type SummaryFormat = 'default' | 'sessionHandoff' | 'readme' | 'solutionFinder' | 'timeline' | 'decisionMatrix' | 'pitchGenerator' | 'causeEffectChain' | 'swotAnalysis' | 'checklist' | 'dialogCondensation' | 'graphTreeOutline' | 'entityRelationshipDigest' | 'rulesDistiller' | 'metricsDashboard' | 'qaPairs' | 'processFlow' | 'raciSnapshot' | 'riskRegister' | 'milestoneTracker' | 'glossaryTermMap' | 'hierarchyOfNeeds' | 'stakeholderMap' | 'constraintList' | 'prosConsTable' | 'priorityRanking' | 'agentSystemInstructions' | 'reverseEngineering' | 'systemWalkthrough';
 

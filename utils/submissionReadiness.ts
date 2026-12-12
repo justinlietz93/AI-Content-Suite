@@ -51,6 +51,9 @@ export const isReadyToSubmit = (mode: Mode, inputs: ReadinessInputs): boolean =>
       return hasFiles || has(inputs.promptEnhancerRawPrompt);
     case 'agentDesigner':
       return hasFiles || has(inputs.agentDesignerGoal);
+    case 'promptLibrary':
+      // The Prompt Library runs searches from its own panel and has no submit step.
+      return false;
     case 'chat':
       return (has(inputs.chatInput) || (!!inputs.chatFiles && inputs.chatFiles.length > 0)) && !inputs.isStreamingResponse;
     default:

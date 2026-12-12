@@ -9,6 +9,7 @@ import CallSplitIcon from '@mui/icons-material/CallSplit';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ArchitectureIcon from '@mui/icons-material/Architecture';
 import AssistantIcon from '@mui/icons-material/Assistant';
+import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import type { Mode } from '../../types';
 import { SidebarOrganizer } from './sidebarOrganizer/SidebarOrganizer';
 import type { ModeIconMap } from './sidebarOrganizer/types';
@@ -46,6 +47,7 @@ const MODE_ICONS: ModeIconMap = {
   promptEnhancer: AutoAwesomeIcon,
   agentDesigner: ArchitectureIcon,
   chat: AssistantIcon,
+  promptLibrary: LibraryBooksIcon,
 };
 
 /**

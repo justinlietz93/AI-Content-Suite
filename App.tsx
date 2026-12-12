@@ -1,5 +1,3 @@
-
-
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { ProgressBar } from './components/ui/ProgressBar';
 import { ReportModal } from './components/modals/ReportModal';
@@ -25,6 +23,7 @@ import { useLayoutPreferences } from './hooks/useLayoutPreferences';
 import { useMainFormProps } from './hooks/useMainFormProps';
 import { useChatSubmission } from './hooks/useChatSubmission';
 import { useFeatureSubmission } from './hooks/useFeatureSubmission';
+import { useLibraryHandoff } from './hooks/useLibraryHandoff';
 import { deepClone } from './utils/deepClone';
 import { isReadyToSubmit } from './utils/submissionReadiness';
 import { ErrorPanel } from './components/layouts/ErrorPanel';
@@ -38,6 +37,7 @@ import { SubmitButton } from './components/ui/SubmitButton';
 import { StopButton } from './components/ui/StopButton';
 import { ResultsViewer } from './components/layouts/ResultsViewer';
 import { FeaturePanel } from './components/layouts/FeaturePanel';
+import { PromptLibraryWorkspace } from './components/views/promptLibrary/PromptLibraryWorkspace';
 import { WORKSPACE_CARD_STYLE } from './config/uiConfig';
 
 const App: React.FC = () => {
@@ -285,8 +285,12 @@ const App: React.FC = () => {
     [activeMode, closeMobileSidebar],
   );
 
-  const showMainForm = activeMode !== 'chat' && (appState === 'idle' || appState === 'fileSelected');
-  const showSubmitButton = activeMode !== 'chat' && canSubmit && appState !== 'completed' && appState !== 'error';
+  const handleLibraryHandoff = useLibraryHandoff(setModeValue, handleModeChange);
+
+  // Chat and the Prompt Library render their own panels instead of the shared form/submit flow.
+  const hasOwnPanel = activeMode === 'chat' || activeMode === 'promptLibrary';
+  const showMainForm = !hasOwnPanel && (appState === 'idle' || appState === 'fileSelected');
+  const showSubmitButton = !hasOwnPanel && canSubmit && appState !== 'completed' && appState !== 'error';
   const showResults = appState === 'completed' && !!processedData;
   // Chat never enters the 'error' app state (it streams inline), so show its errors whenever set.
   const showError = !!error && (appState === 'error' || activeMode === 'chat');
@@ -325,9 +329,11 @@ const App: React.FC = () => {
 
   const featurePanelContent = activeMode === 'chat'
     ? <ChatInterface {...chatInterfaceProps} />
-    : showMainForm
-      ? <MainForm {...mainFormProps} />
-      : null;
+    : activeMode === 'promptLibrary'
+      ? <PromptLibraryWorkspace onHandoff={handleLibraryHandoff} />
+      : showMainForm
+        ? <MainForm {...mainFormProps} />
+        : null;
 
   const panelFooter = isProcessing ? (
     <div className="flex h-full w-full flex-col justify-center gap-4">

@@ -44,7 +44,7 @@ export const buildDefaultFeatures = (): SidebarFeature[] =>
         ? 'workspace'
         : index <= 8
           ? 'orchestration'
-          : index === 9
+          : index >= 9 // LLM Chat and Prompt Library
             ? 'interactive'
             : null,
     order: index,

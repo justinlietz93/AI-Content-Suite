@@ -20,23 +20,6 @@ import {
   INITIAL_SCAFFOLDER_SETTINGS,
 } from '../constants';
 
-if (typeof window !== 'undefined' && !('ResizeObserver' in window)) {
-  class MockResizeObserver {
-    observe() {}
-    disconnect() {}
-    unobserve() {}
-  }
-  // @ts-ignore - jsdom environment needs a lightweight polyfill
-  window.ResizeObserver = MockResizeObserver;
-}
-
-if (typeof window !== 'undefined' && typeof window.HTMLElement !== 'undefined') {
-  const proto = window.HTMLElement.prototype as { scrollIntoView?: (options?: unknown) => void };
-  if (!proto.scrollIntoView) {
-    proto.scrollIntoView = () => {};
-  }
-}
-
 const noop = () => {};
 
 afterEach(() => {

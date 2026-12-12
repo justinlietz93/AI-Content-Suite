@@ -12,6 +12,7 @@ export const TABS = [
     { id: 'promptEnhancer', label: 'Prompt Enhancer' },
     { id: 'agentDesigner', label: 'Agent Designer' },
     { id: 'chat', label: 'LLM Chat' },
+    { id: 'promptLibrary', label: 'Prompt Library' },
 ] as const;
 
 export const MODE_IDS: Mode[] = TABS.map(tab => tab.id as Mode);
@@ -27,6 +28,7 @@ export const DESCRIPTION_TEXT: Record<Mode, string> = {
     promptEnhancer: "Take a raw request and transform it into a structured, agent-ready prompt using reusable templates.",
     agentDesigner: "Design a multi-agent system by defining a high-level goal and configuring its operational parameters.",
     chat: "Engage in an interactive, streaming conversation with the AI. Add context files via drag-and-drop.",
+    promptLibrary: "Search, browse and manage your library of prompts, skills, standards and personas, then send any artifact to another tool.",
 };
 
 export const getButtonText = (mode: Mode, fileCount: number, summaryTextInput: string, reasoningPrompt: string, scaffolderPrompt: string, requestSplitterSpec: string, promptEnhancerRawPrompt: string, agentDesignerGoal: string): string => {
@@ -51,6 +53,8 @@ export const getButtonText = (mode: Mode, fileCount: number, summaryTextInput: s
             return 'Design Agent System';
         case 'chat':
              return 'Send'; // Note: Chat mode uses a separate button, but this is a fallback.
+        case 'promptLibrary':
+            return 'Search Library'; // The library searches from its own panel; never submitted.
         default:
             return 'Submit';
     }
@@ -67,4 +71,5 @@ export const RESET_BUTTON_TEXT: Record<Mode, string> = {
     promptEnhancer: 'Enhance Another Prompt',
     agentDesigner: 'Design Another Agent',
     chat: 'New Chat',
+    promptLibrary: 'New Search',
 }

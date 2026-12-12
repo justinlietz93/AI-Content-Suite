@@ -14,7 +14,13 @@ export const sanitizeForFilename = (name: string | undefined, fallback: string =
     return name.trim().replace(/[\s/\\?%*:|"<>]/g, '_').replace(/__+/g, '_').substring(0, 60);
 };
 
-const downloadBlob = (content: string, mimeType: string, filename: string) => {
+/**
+ * Triggers a browser download of text content.
+ * @param content Text to save.
+ * @param mimeType MIME type of the file.
+ * @param filename Suggested file name.
+ */
+export const downloadBlob = (content: string, mimeType: string, filename: string) => {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

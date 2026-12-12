@@ -16,6 +16,7 @@
  */
 import * as pdfjsLib from 'pdfjs-dist';
 import Tesseract from 'tesseract.js';
+import { PDFJS_WORKER_SRC } from '../config/pdfjsConfig';
 
 export interface OcrProgress {
   status: string;
@@ -24,7 +25,7 @@ export interface OcrProgress {
   totalPages: number;
 }
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
 
 /** Pages with less embedded text than this (non-whitespace chars) are treated as scanned. */
 export const MIN_TEXT_LAYER_CHARS = 40;
