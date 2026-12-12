@@ -96,3 +96,15 @@ export const FEATURE_PANEL_DEFAULT_FOOTER_HEIGHT = `${UI_DIMENSIONS.featurePanel
  * vertical space without collapsing the main content area.
  */
 export const FEATURE_PANEL_PROCESSING_FOOTER_HEIGHT = `${UI_DIMENSIONS.featurePanel.footerProcessingRem}rem`;
+
+/** Inline style for the main workspace card, exposing footer heights as CSS variables. */
+export const WORKSPACE_CARD_STYLE = {
+  minHeight: WORKSPACE_CARD_MIN_HEIGHT,
+  maxHeight: WORKSPACE_CARD_MIN_HEIGHT,
+  height: WORKSPACE_CARD_MIN_HEIGHT,
+  '--feature-panel-footer-default': FEATURE_PANEL_DEFAULT_FOOTER_HEIGHT,
+  '--feature-panel-footer-processing': FEATURE_PANEL_PROCESSING_FOOTER_HEIGHT,
+} as import('react').CSSProperties & {
+  '--feature-panel-footer-default': string;
+  '--feature-panel-footer-processing': string;
+};

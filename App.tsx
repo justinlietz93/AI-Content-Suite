@@ -1,24 +1,14 @@
 
 
-
-import React, { useState, useCallback, useMemo, useEffect, useRef, type CSSProperties } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { ProgressBar } from './components/ui/ProgressBar';
 import { ReportModal } from './components/modals/ReportModal';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { useStarfield } from './hooks/useStarfield';
-import type { ProcessedOutput, ProgressUpdate, AppState, ProcessingError, Mode, RewriteLength, SummaryFormat, ReasoningSettings, ScaffolderSettings, RequestSplitterSettings, PromptEnhancerSettings, AgentDesignerSettings, ChatSettings, ChatMessage, SavedPrompt, AIProviderSettings } from './types';
-import {
-  INITIAL_PROGRESS,
-  INITIAL_REASONING_SETTINGS,
-  INITIAL_SCAFFOLDER_SETTINGS,
-  INITIAL_REQUEST_SPLITTER_SETTINGS,
-  INITIAL_PROMPT_ENHANCER_SETTINGS,
-  INITIAL_AGENT_DESIGNER_SETTINGS,
-  INITIAL_CHAT_SETTINGS,
-} from './constants';
+import type { Mode } from './types';
+import { INITIAL_PROGRESS } from './constants';
 import { TABS, DESCRIPTION_TEXT, getButtonText } from './constants/uiConstants';
-import { handleSubmission } from './services/submissionService';
-import { bindProviderConfigToSignal, setActiveProviderConfig } from './services/aiService';
+import { setActiveProviderConfig } from './services/aiService';
 import { AI_PROVIDERS, fetchModelsForProvider } from './services/providerRegistry';
 import {
   downloadReasoningArtifact,
@@ -34,24 +24,21 @@ import { useSavedPrompts } from './hooks/useSavedPrompts';
 import { useLayoutPreferences } from './hooks/useLayoutPreferences';
 import { useMainFormProps } from './hooks/useMainFormProps';
 import { useChatSubmission } from './hooks/useChatSubmission';
+import { useFeatureSubmission } from './hooks/useFeatureSubmission';
 import { deepClone } from './utils/deepClone';
-import { XCircleIcon } from './components/icons/XCircleIcon';
+import { isReadyToSubmit } from './utils/submissionReadiness';
+import { ErrorPanel } from './components/layouts/ErrorPanel';
+import { MobileSidebarOverlay } from './components/layouts/MobileSidebarOverlay';
 import { MenuBar } from './components/layouts/MenuBar';
 import { Sidebar } from './components/layouts/Sidebar';
 
-// Import new modular components
 import { ChatInterface } from './components/layouts/ChatInterface';
 import { MainForm } from './components/layouts/MainForm';
 import { SubmitButton } from './components/ui/SubmitButton';
 import { StopButton } from './components/ui/StopButton';
 import { ResultsViewer } from './components/layouts/ResultsViewer';
 import { FeaturePanel } from './components/layouts/FeaturePanel';
-import {
-  FEATURE_PANEL_DEFAULT_FOOTER_HEIGHT,
-  FEATURE_PANEL_PROCESSING_FOOTER_HEIGHT,
-  WORKSPACE_CARD_MIN_HEIGHT,
-} from './config/uiConfig';
-
+import { WORKSPACE_CARD_STYLE } from './config/uiConfig';
 
 const App: React.FC = () => {
   const [activeMode, setActiveMode] = useState<Mode>('technical');
@@ -79,7 +66,7 @@ const App: React.FC = () => {
     providerStatusTone,
     providerSummaryText,
   } = usePersistentProviderSettings(activeMode);
-  const { savedPrompts, setSavedPrompts } = useSavedPrompts();
+  const { savedPrompts, savePreset: handleSavePromptPreset, deletePreset: handleDeletePromptPreset } = useSavedPrompts();
   const { isSidebarCollapsed, toggleSidebar } = useLayoutPreferences();
 
   const activeTabDefinition = useMemo(
@@ -138,34 +125,18 @@ const App: React.FC = () => {
     setActiveProviderConfig(buildProviderConfigForMode(activeMode));
   }, [activeMode, buildProviderConfigForMode]);
 
-  // Effect to handle state changes for cancellation
-  // --- MEMOS ---
-  const canSubmit = useMemo(() => {
-    const hasFiles = currentFiles && currentFiles.length > 0;
-
-    switch (activeMode) {
-      case 'technical':
-        return hasFiles || !!summaryTextInput.trim();
-      case 'styleExtractor':
-      case 'rewriter':
-      case 'mathFormatter':
-        return hasFiles;
-      case 'reasoningStudio':
-        return hasFiles || !!reasoningPrompt.trim();
-      case 'scaffolder':
-        return hasFiles || !!scaffolderPrompt.trim();
-      case 'requestSplitter':
-        return hasFiles || !!requestSplitterSpec.trim();
-      case 'promptEnhancer':
-        return hasFiles || !!promptEnhancerSettings.rawPrompt.trim();
-      case 'agentDesigner':
-        return hasFiles || !!agentDesignerSettings.goal.trim();
-      case 'chat':
-        return (!!chatInput.trim() || (chatFiles && chatFiles.length > 0)) && !isStreamingResponse;
-      default:
-        return false;
-    }
-  }, [
+  const canSubmit = useMemo(() => isReadyToSubmit(activeMode, {
+    currentFiles,
+    summaryTextInput,
+    reasoningPrompt,
+    scaffolderPrompt,
+    requestSplitterSpec,
+    promptEnhancerRawPrompt: promptEnhancerSettings.rawPrompt,
+    agentDesignerGoal: agentDesignerSettings.goal,
+    chatInput,
+    chatFiles,
+    isStreamingResponse,
+  }), [
     activeMode,
     currentFiles,
     summaryTextInput,
@@ -215,55 +186,14 @@ const App: React.FC = () => {
     setModeValue('appState', 'cancelled');
   }, [activeMode, setModeValue]);
 
-  const handleSubmit = useCallback(() => {
-    const modeAtSubmission = activeMode;
-    const controller = new AbortController();
-    abortControllersRef.current[modeAtSubmission] = controller;
-    // Pin the provider for the whole multi-step run so switching tools mid-run cannot change it.
-    bindProviderConfigToSignal(controller.signal, buildProviderConfigForMode(modeAtSubmission));
-
-    const stateForMode = getStateForMode(modeAtSubmission);
-
-    const submissionPromise = handleSubmission({
-      activeMode: modeAtSubmission,
-      currentFiles: stateForMode.currentFiles,
-      settings: {
-        summaryTextInput: stateForMode.summaryTextInput,
-        useHierarchical: stateForMode.useHierarchical,
-        summaryFormat: stateForMode.summaryFormat,
-        styleTarget: stateForMode.styleTarget,
-        rewriteStyle: stateForMode.rewriteStyle,
-        rewriteInstructions: stateForMode.rewriteInstructions,
-        rewriteLength: stateForMode.rewriteLength,
-        reasoningPrompt: stateForMode.reasoningPrompt,
-        reasoningSettings: stateForMode.reasoningSettings,
-        scaffolderPrompt: stateForMode.scaffolderPrompt,
-        scaffolderSettings: stateForMode.scaffolderSettings,
-        requestSplitterSpec: stateForMode.requestSplitterSpec,
-        requestSplitterSettings: stateForMode.requestSplitterSettings,
-        promptEnhancerSettings: stateForMode.promptEnhancerSettings,
-        agentDesignerSettings: stateForMode.agentDesignerSettings,
-        chatSettings,
-      },
-      setAppState: value => setModeValue('appState', value, modeAtSubmission),
-      setError: value => setModeValue('error', value, modeAtSubmission),
-      setProcessedData: value => setModeValue('processedData', value, modeAtSubmission),
-      setProgress: value => setModeValue('progress', value, modeAtSubmission),
-      setNextStepSuggestions: value => setModeValue('nextStepSuggestions', value, modeAtSubmission),
-      setSuggestionsLoading: value => setModeValue('suggestionsLoading', value, modeAtSubmission),
-      signal: controller.signal,
-    });
-
-    submissionPromise
-      .finally(() => {
-        if (abortControllersRef.current[modeAtSubmission] === controller) {
-          delete abortControllersRef.current[modeAtSubmission];
-        }
-      })
-      .catch(() => {
-        // Errors are handled within handleSubmission
-      });
-  }, [activeMode, buildProviderConfigForMode, chatSettings, getStateForMode, setModeValue]);
+  const handleSubmit = useFeatureSubmission({
+    activeMode,
+    abortControllersRef,
+    buildProviderConfigForMode,
+    chatSettings,
+    getStateForMode,
+    setModeValue,
+  });
 
   const handleChatRunStart = useCallback((controller: AbortController) => {
     abortControllersRef.current.chat = controller;
@@ -294,27 +224,6 @@ const App: React.FC = () => {
     delete abortControllersRef.current.chat;
   }, []);
   
-  const handleSavePromptPreset = useCallback(
-    (name: string, prompt: string) => {
-      setSavedPrompts(prev => {
-        const existingIndex = prev.findIndex(p => p.name === name);
-        if (existingIndex > -1) {
-          const updated = [...prev];
-          updated[existingIndex] = { name, prompt };
-          return updated;
-        }
-        return [...prev, { name, prompt }];
-      });
-    },
-    [setSavedPrompts],
-  );
-
-  const handleDeletePromptPreset = useCallback(
-    (name: string) => {
-      setSavedPrompts(prev => prev.filter(item => item.name !== name));
-    },
-    [setSavedPrompts],
-  );
 
   useEffect(() => {
     if (appState === 'cancelled') {
@@ -414,17 +323,6 @@ const App: React.FC = () => {
 
   const isProcessing = appState === 'processing';
 
-  const workspaceCardStyle = {
-    minHeight: WORKSPACE_CARD_MIN_HEIGHT,
-    maxHeight: WORKSPACE_CARD_MIN_HEIGHT,
-    height: WORKSPACE_CARD_MIN_HEIGHT,
-    '--feature-panel-footer-default': FEATURE_PANEL_DEFAULT_FOOTER_HEIGHT,
-    '--feature-panel-footer-processing': FEATURE_PANEL_PROCESSING_FOOTER_HEIGHT,
-  } as CSSProperties & {
-    '--feature-panel-footer-default': string;
-    '--feature-panel-footer-processing': string;
-  };
-
   const featurePanelContent = activeMode === 'chat'
     ? <ChatInterface {...chatInterfaceProps} />
     : showMainForm
@@ -496,7 +394,7 @@ const App: React.FC = () => {
             <div
               data-testid="workspace-card"
               className="w-full max-w-6xl bg-surface shadow-2xl rounded-lg px-6 sm:px-10 pt-6 sm:pt-10 pb-6 sm:pb-8 border border-border-color animate-breathing-glow transition-colors duration-500 ease-in-out flex flex-col min-h-0 overflow-hidden"
-              style={workspaceCardStyle}
+              style={WORKSPACE_CARD_STYLE}
             >
               <header className="mb-6 text-center">
                 <p className="text-text-secondary text-sm sm:text-base">
@@ -538,25 +436,11 @@ const App: React.FC = () => {
               </FeaturePanel>
 
               {showError && error && (
-                <div className="mt-8 p-4 bg-red-900 border border-red-700 rounded-lg text-red-100 animate-fade-in-scale" role="alert">
-                  <div className="flex items-center mb-2">
-                    <XCircleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
-                    <h3 className="text-lg font-semibold">Error</h3>
-                  </div>
-                  <p className="text-sm">{error.message}</p>
-                  {error.details && (
-                    <details className="mt-2 text-xs">
-                      <summary>Show Details</summary>
-                      <pre className="whitespace-pre-wrap break-all bg-red-800 p-2 rounded mt-1">{error.details}</pre>
-                    </details>
-                  )}
-                  <button
-                    onClick={() => (activeMode === 'chat' ? setModeValue('error', null) : handleReset())}
-                    className="mt-4 w-full px-6 py-2 bg-red-700 text-white font-semibold rounded-lg hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-surface"
-                  >
-                    {activeMode === 'chat' ? 'Dismiss' : 'Try Again'}
-                  </button>
-                </div>
+                <ErrorPanel
+                  error={error}
+                  actionLabel={activeMode === 'chat' ? 'Dismiss' : 'Try Again'}
+                  onAction={() => (activeMode === 'chat' ? setModeValue('error', null) : handleReset())}
+                />
               )}
             </div>
 
@@ -568,33 +452,7 @@ const App: React.FC = () => {
       </div>
 
       {isMobileSidebarOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
-          <button
-            type="button"
-            className="flex-1 bg-black/60"
-            aria-label="Close feature navigation overlay"
-            onClick={closeMobileSidebar}
-          />
-          <div className="relative h-full">
-            <Sidebar
-              collapsed={false}
-              onToggle={closeMobileSidebar}
-              activeMode={activeMode}
-              onSelectMode={handleModeChange}
-              variant="overlay"
-              showCollapseToggle={false}
-              className="h-full w-64 max-w-[80vw] shadow-2xl"
-            />
-            <button
-              type="button"
-              onClick={closeMobileSidebar}
-              className="absolute right-3 top-3 rounded-full bg-secondary/80 px-3 py-1 text-sm font-semibold text-text-primary shadow transition-colors duration-150 hover:bg-secondary/70 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-surface"
-              aria-label="Close feature navigation"
-            >
-              Close
-            </button>
-          </div>
-        </div>
+        <MobileSidebarOverlay activeMode={activeMode} onSelectMode={handleModeChange} onClose={closeMobileSidebar} />
       )}
 
       <ReportModal

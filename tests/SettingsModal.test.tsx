@@ -99,7 +99,8 @@ describe('SettingsModal', () => {
     const modalWindows = await screen.findAllByTestId('settings-modal-window');
     expect(modalWindows.length).toBeGreaterThan(0);
     const modalWindow = modalWindows[0];
-    expect(modalWindow.style.transition).toBe('box-shadow 220ms ease, opacity 220ms ease');
+    // jsdom >= 26 drops the default `ease` timing keyword when serializing.
+    expect(modalWindow.style.transition).toMatch(/^box-shadow 220ms( ease)?, opacity 220ms( ease)?$/);
     expect(modalWindow.style.transition.includes('width')).toBe(false);
     expect(modalWindow.style.transition.includes('height')).toBe(false);
   });

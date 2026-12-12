@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, MouseEvent } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type {
   ChatSettings,
   SavedPrompt,
@@ -6,18 +6,17 @@ import type {
   AIProviderId,
   ModelOption,
   VectorStoreSettings,
-  EmbeddingProviderId,
   FeatureModelPreferences,
   Mode,
 } from '../../types';
 import type { ProviderInfo, EmbeddingProviderInfo } from '../../services/providerRegistry';
-import { DEFAULT_PROVIDER_MODELS, DEFAULT_EMBEDDING_MODELS } from '../../constants';
+import { DEFAULT_PROVIDER_MODELS } from '../../constants';
 import {
   EMBEDDING_PROVIDERS,
   requiresEmbeddingApiKey,
   getEmbeddingProviderDefaultEndpoint,
 } from '../../services/providerRegistry';
-import { UI_DIMENSIONS, SETTINGS_SCROLLBAR_THEME } from '../../config/uiConfig';
+import { useResizableModal } from '../../hooks/useResizableModal';
 import { sanitizeFeatureModelPreferences } from '../../utils/providerSettings';
 import { GlobalProviderSection } from './settings/GlobalProviderSection';
 import { FeatureOverridesSection } from './settings/FeatureOverridesSection';
@@ -35,28 +34,9 @@ import type { SettingsCategoryId } from './settings/categories';
 import { SETTINGS_CATEGORIES } from './settings/categories';
 import { SettingsCategoryTabs } from './settings/SettingsCategoryTabs';
 import { SettingsCategorySidebar } from './settings/SettingsCategorySidebar';
+import { createVectorStoreHandlers } from './settings/vectorStoreHandlers';
 
-const {
-  settingsModal: {
-    defaultWidth: DEFAULT_MODAL_WIDTH,
-    defaultHeight: DEFAULT_MODAL_HEIGHT,
-    minWidth: MIN_MODAL_WIDTH,
-    minHeight: MIN_MODAL_HEIGHT,
-    maxWidth: MAX_MODAL_WIDTH,
-    maxHeight: MAX_MODAL_HEIGHT,
-    viewportMarginX: VIEWPORT_MARGIN_X,
-    viewportMarginY: VIEWPORT_MARGIN_Y,
-  },
-} = UI_DIMENSIONS;
 
-const WORKSPACE_SCROLLBAR_STYLE_ID = SETTINGS_SCROLLBAR_THEME.styleId;
-const WORKSPACE_SCROLLBAR_CLASS = SETTINGS_SCROLLBAR_THEME.className;
-const RESIZE_OVERLAY_SUPPRESSION_MS = 150;
-
-interface ModalSize {
-  width: number;
-  height: number;
-}
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -100,221 +80,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<string>('');
   const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>('global');
-  const [modalSize, setModalSize] = useState<ModalSize>({
-    width: DEFAULT_MODAL_WIDTH,
-    height: DEFAULT_MODAL_HEIGHT,
-  });
-  const [isResizing, setIsResizing] = useState(false);
-  const isResizingRef = useRef(false);
   const loadRequestIdRef = useRef(0);
-  const initialSizeAppliedRef = useRef(false);
-  const resizeStateRef = useRef<{
-    startX: number;
-    startY: number;
-    startWidth: number;
-    startHeight: number;
-  } | null>(null);
-  const resizeHandlersRef = useRef<{
-    move: (event: PointerEvent) => void;
-    end: (event: PointerEvent) => void;
-  } | null>(null);
-  const previousBodyStylesRef = useRef<{ cursor: string; userSelect: string } | null>(null);
-  const ignoreOverlayClickRef = useRef(false);
-  const suppressOverlayClickTimeoutRef = useRef<number | null>(null);
+  const { windowStyle, isResizing, handleResizePointerDown, handleOverlayClick, scrollbarClassName: WORKSPACE_SCROLLBAR_CLASS } =
+    useResizableModal(isOpen, onClose);
 
-  const setResizingState = useCallback((value: boolean) => {
-    isResizingRef.current = value;
-    setIsResizing(value);
-  }, []);
 
-  /**
-   * Constrains the requested modal dimensions so the window remains within the viewport bounds
-   * while respecting the design minimum and maximum breakpoints.
-   *
-   * @param width - Proposed modal width in pixels.
-   * @param height - Proposed modal height in pixels.
-   * @returns A sanitized pair of width and height values that fit the viewport.
-   */
-  const clampModalSize = useCallback(
-    (width: number, height: number): ModalSize => {
-      if (typeof window === 'undefined') {
-        return { width, height };
-      }
-
-      const availableWidth = Math.max(
-        window.innerWidth - VIEWPORT_MARGIN_X,
-        Math.min(window.innerWidth, 320),
-      );
-      const availableHeight = Math.max(
-        window.innerHeight - VIEWPORT_MARGIN_Y,
-        Math.min(window.innerHeight, 360),
-      );
-      const minWidth = Math.min(MIN_MODAL_WIDTH, availableWidth);
-      const minHeight = Math.min(MIN_MODAL_HEIGHT, availableHeight);
-      const maxWidth = Math.min(MAX_MODAL_WIDTH, availableWidth);
-      const maxHeight = Math.min(MAX_MODAL_HEIGHT, availableHeight);
-
-      const clampedWidth = Math.min(Math.max(width, minWidth), maxWidth);
-      const clampedHeight = Math.min(Math.max(height, minHeight), maxHeight);
-
-      return { width: clampedWidth, height: clampedHeight };
-    },
-    [],
-  );
-
-  /**
-   * Ensures the workspace-themed scrollbar styling is present so modal scroll regions
-   * inherit the darker treatment that matches the rest of the application chrome.
-   */
-  const ensureScrollbarTheme = useCallback(() => {
-    if (typeof document === 'undefined') {
-      return;
-    }
-
-    if (document.getElementById(WORKSPACE_SCROLLBAR_STYLE_ID)) {
-      return;
-    }
-
-    const styleElement = document.createElement('style');
-    styleElement.id = WORKSPACE_SCROLLBAR_STYLE_ID;
-    styleElement.textContent = `
-.${WORKSPACE_SCROLLBAR_CLASS} {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-}
-.${WORKSPACE_SCROLLBAR_CLASS}::-webkit-scrollbar {
-  width: 12px;
-}
-.${WORKSPACE_SCROLLBAR_CLASS}::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-.${WORKSPACE_SCROLLBAR_CLASS}::-webkit-scrollbar-thumb {
-  background-color: var(--scrollbar-thumb);
-  border-radius: 9999px;
-  border: 2px solid var(--scrollbar-track);
-}
-.${WORKSPACE_SCROLLBAR_CLASS}::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scrollbar-thumb-hover);
-}
-`;
-    document.head.appendChild(styleElement);
-  }, []);
-
-  /**
-   * Cleans up any active resize gesture by removing event listeners and restoring the document
-   * cursor and selection styles.
-   */
-  const endResize = useCallback(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    const handlers = resizeHandlersRef.current;
-    if (handlers) {
-      window.removeEventListener('pointermove', handlers.move);
-      window.removeEventListener('pointerup', handlers.end);
-      window.removeEventListener('pointercancel', handlers.end);
-      resizeHandlersRef.current = null;
-    }
-
-    resizeStateRef.current = null;
-    setResizingState(false);
-
-    if (previousBodyStylesRef.current) {
-      document.body.style.cursor = previousBodyStylesRef.current.cursor;
-      document.body.style.userSelect = previousBodyStylesRef.current.userSelect;
-      previousBodyStylesRef.current = null;
-    }
-
-    if (suppressOverlayClickTimeoutRef.current !== null) {
-      window.clearTimeout(suppressOverlayClickTimeoutRef.current);
-      suppressOverlayClickTimeoutRef.current = null;
-    }
-
-    ignoreOverlayClickRef.current = true;
-
-    suppressOverlayClickTimeoutRef.current = window.setTimeout(() => {
-      ignoreOverlayClickRef.current = false;
-      suppressOverlayClickTimeoutRef.current = null;
-    }, RESIZE_OVERLAY_SUPPRESSION_MS);
-  }, [setResizingState]);
-
-  /**
-   * Begins a resize gesture when the resize affordance is activated, tracking pointer movement
-   * to update the modal dimensions in real time.
-   *
-   * @param event - Pointer event emitted from the resize affordance.
-   */
-  const handleResizePointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (typeof window === 'undefined') {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      if (suppressOverlayClickTimeoutRef.current !== null) {
-        window.clearTimeout(suppressOverlayClickTimeoutRef.current);
-        suppressOverlayClickTimeoutRef.current = null;
-      }
-      ignoreOverlayClickRef.current = true;
-
-      resizeStateRef.current = {
-        startX: event.clientX,
-        startY: event.clientY,
-        startWidth: modalSize.width,
-        startHeight: modalSize.height,
-      };
-
-      setResizingState(true);
-
-      if (!previousBodyStylesRef.current) {
-        previousBodyStylesRef.current = {
-          cursor: document.body.style.cursor,
-          userSelect: document.body.style.userSelect,
-        };
-      }
-
-      document.body.style.cursor = 'nwse-resize';
-      document.body.style.userSelect = 'none';
-
-      const handlePointerMove = (moveEvent: PointerEvent) => {
-        const resizeState = resizeStateRef.current;
-        if (!resizeState) {
-          return;
-        }
-
-        const nextWidth = resizeState.startWidth + (moveEvent.clientX - resizeState.startX);
-        const nextHeight = resizeState.startHeight + (moveEvent.clientY - resizeState.startY);
-
-        setModalSize(prevSize => {
-          const constrainedSize = clampModalSize(nextWidth, nextHeight);
-          if (
-            constrainedSize.width === prevSize.width &&
-            constrainedSize.height === prevSize.height
-          ) {
-            return prevSize;
-          }
-          return constrainedSize;
-        });
-      };
-
-      const handlePointerEnd = () => {
-        endResize();
-      };
-
-      resizeHandlersRef.current = {
-        move: handlePointerMove,
-        end: handlePointerEnd,
-      };
-
-      window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerup', handlePointerEnd);
-      window.addEventListener('pointercancel', handlePointerEnd);
-    },
-    [clampModalSize, endResize, modalSize.height, modalSize.width, setResizingState],
-  );
 
   const updateVectorStore = useCallback((updater: (prev: VectorStoreSettings) => VectorStoreSettings) => {
     setEditedSettings(prev => {
@@ -413,47 +183,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [onFetchModels, providers]);
 
-  /**
-   * Determines the largest modal footprint permitted by viewport constraints so the settings
-   * window opens at the maximum available size on first render.
-   */
-  const computeWorkspaceAlignedSize = useCallback((): ModalSize => {
-    return clampModalSize(MAX_MODAL_WIDTH, MAX_MODAL_HEIGHT);
-  }, [clampModalSize]);
-
   useEffect(() => {
-    ensureScrollbarTheme();
-  }, [ensureScrollbarTheme]);
-
-  useEffect(() => {
-
     if (!isOpen) {
-      initialSizeAppliedRef.current = false;
       return;
     }
-
-    if (!initialSizeAppliedRef.current) {
-      const defaultSize = computeWorkspaceAlignedSize();
-      setModalSize(prevSize => {
-        if (prevSize.width === defaultSize.width && prevSize.height === defaultSize.height) {
-          return prevSize;
-        }
-        return defaultSize;
-      });
-      initialSizeAppliedRef.current = true;
-    } else {
-      setModalSize(prevSize => {
-        const constrainedSize = clampModalSize(prevSize.width, prevSize.height);
-        if (
-          constrainedSize.width === prevSize.width &&
-          constrainedSize.height === prevSize.height
-        ) {
-          return prevSize;
-        }
-        return constrainedSize;
-      });
-    }
-
     setEditedSettings(withDefaults(currentSettings));
     setEditedProviderSettings(providerSettings);
     setModelOptions([]);
@@ -461,45 +194,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setModelsLoading(false);
     setSelectedPreset('');
     setActiveCategory('global');
-  }, [
-    isOpen,
-    currentSettings,
-    providerSettings,
-    clampModalSize,
-    computeWorkspaceAlignedSize,
-  ]);
+  }, [isOpen, currentSettings, providerSettings]);
 
-  useEffect(() => {
-    if (!isOpen || typeof window === 'undefined') {
-      return;
-    }
-
-    const handleWindowResize = () => {
-      setModalSize(prevSize => {
-        const constrainedSize = clampModalSize(prevSize.width, prevSize.height);
-        if (
-          constrainedSize.width === prevSize.width &&
-          constrainedSize.height === prevSize.height
-        ) {
-          return prevSize;
-        }
-        return constrainedSize;
-      });
-    };
-
-    window.addEventListener('resize', handleWindowResize);
-    return () => {
-      window.removeEventListener('resize', handleWindowResize);
-    };
-  }, [isOpen, clampModalSize]);
-
-  useEffect(() => () => {
-    if (typeof window !== 'undefined' && suppressOverlayClickTimeoutRef.current !== null) {
-      window.clearTimeout(suppressOverlayClickTimeoutRef.current);
-      suppressOverlayClickTimeoutRef.current = null;
-    }
-    endResize();
-  }, [endResize]);
 
   useEffect(() => {
     if (isOpen) {
@@ -579,69 +275,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }));
   };
 
-  const handleVectorStoreEnabledChange = (enabled: boolean) => {
-    updateVectorStore(prev => ({ ...prev, enabled }));
-  };
-
-  const handleVectorStoreUrlChange = (value: string) => {
-    updateVectorStore(prev => ({ ...prev, url: value }));
-  };
-
-  const handleVectorStoreCollectionChange = (value: string) => {
-    updateVectorStore(prev => ({ ...prev, collection: value }));
-  };
-
-  const handleVectorStoreApiKeyChange = (value: string) => {
-    updateVectorStore(prev => ({ ...prev, apiKey: value }));
-  };
-
-  const handleVectorStoreTopKChange = (value: string) => {
-    const numericValue = Number(value);
-    updateVectorStore(prev => ({
-      ...prev,
-      topK: value === '' ? 0 : Number.isFinite(numericValue) ? numericValue : prev.topK,
-    }));
-  };
-
-  const handleEmbeddingProviderChange = (providerId: EmbeddingProviderId) => {
-    updateVectorStore(prev => {
-      if (prev.embedding.provider === providerId) {
-        return { ...prev, embedding: { ...prev.embedding, provider: providerId } };
-      }
-      const defaultModel = DEFAULT_EMBEDDING_MODELS[providerId] ?? '';
-      const defaultEndpoint = getEmbeddingProviderDefaultEndpoint(providerId) ?? '';
-      return {
-        ...prev,
-        embedding: {
-          ...prev.embedding,
-          provider: providerId,
-          model: defaultModel,
-          baseUrl: providerId === 'custom' ? '' : defaultEndpoint,
-        },
-      };
-    });
-  };
-
-  const handleEmbeddingModelChange = (value: string) => {
-    updateVectorStore(prev => ({
-      ...prev,
-      embedding: { ...prev.embedding, model: value },
-    }));
-  };
-
-  const handleEmbeddingApiKeyChange = (value: string) => {
-    updateVectorStore(prev => ({
-      ...prev,
-      embedding: { ...prev.embedding, apiKey: value },
-    }));
-  };
-
-  const handleEmbeddingBaseUrlChange = (value: string) => {
-    updateVectorStore(prev => ({
-      ...prev,
-      embedding: { ...prev.embedding, baseUrl: value },
-    }));
-  };
+  const vectorStoreHandlers = createVectorStoreHandlers(updateVectorStore);
 
   const handleLoadPreset = (name: string) => {
     const preset = savedPrompts.find(p => p.name === name);
@@ -668,25 +302,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const handleOverlayClick = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => {
-      if (isResizingRef.current) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      if (ignoreOverlayClickRef.current) {
-        ignoreOverlayClickRef.current = false;
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      if (event.target === event.currentTarget) {
-        onClose();
-      }
-    },
-    [onClose],
-  );
+
 
   const selectedProviderInfo = providers.find(p => p.id === editedProviderSettings.selectedProvider);
   const globalProviderLabel = selectedProviderInfo?.label ?? 'Selected provider';
@@ -744,15 +360,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             embeddingEndpointPlaceholder={embeddingEndpointPlaceholder}
             embeddingRequiresApiKey={embeddingRequiresApiKey}
             selectedEmbeddingProviderInfo={selectedEmbeddingProviderInfo}
-            onEnabledChange={handleVectorStoreEnabledChange}
-            onUrlChange={handleVectorStoreUrlChange}
-            onCollectionChange={handleVectorStoreCollectionChange}
-            onApiKeyChange={handleVectorStoreApiKeyChange}
-            onTopKChange={handleVectorStoreTopKChange}
-            onEmbeddingProviderChange={handleEmbeddingProviderChange}
-            onEmbeddingModelChange={handleEmbeddingModelChange}
-            onEmbeddingApiKeyChange={handleEmbeddingApiKeyChange}
-            onEmbeddingBaseUrlChange={handleEmbeddingBaseUrlChange}
+            {...vectorStoreHandlers}
           />
         );
       case 'chat-presets':
@@ -797,15 +405,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className={`relative flex flex-col overflow-hidden rounded-2xl bg-background/95 border border-border-color shadow-[0_48px_140px_-40px_rgba(0,0,0,0.85)] backdrop-blur-md ${
           isResizing ? 'select-none' : ''
         }`}
-        style={{
-          width: modalSize.width,
-          height: modalSize.height,
-          minWidth: `min(${MIN_MODAL_WIDTH}px, calc(100vw - 3rem))`,
-          minHeight: `min(${MIN_MODAL_HEIGHT}px, calc(100vh - 4rem))`,
-          maxWidth: `min(${MAX_MODAL_WIDTH}px, calc(100vw - 2rem))`,
-          maxHeight: `min(${MAX_MODAL_HEIGHT}px, calc(100vh - 2rem))`,
-          transition: isResizing ? 'none' : 'box-shadow 220ms ease, opacity 220ms ease',
-        }}
+        style={windowStyle}
       >
         <SettingsModalHeader onClose={onClose} />
         <SettingsCategoryTabs

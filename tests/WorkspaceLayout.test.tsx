@@ -144,9 +144,10 @@ describe('WorkspaceLayout', () => {
   it('applies a consistent height clamp to the workspace card', () => {
     render(<WorkspaceLayout {...baseProps} />);
     const card = screen.getByTestId('workspace-card');
-    expect(card).toHaveStyle({ minHeight: WORKSPACE_CARD_MIN_HEIGHT });
-    expect(card).toHaveStyle({ maxHeight: WORKSPACE_CARD_MIN_HEIGHT });
-    expect(card).toHaveStyle({ height: WORKSPACE_CARD_MIN_HEIGHT });
+    // Inline style is asserted directly: jsdom does not compute CSS min()/clamp() values.
+    expect(card.style.minHeight).toBe(WORKSPACE_CARD_MIN_HEIGHT);
+    expect(card.style.maxHeight).toBe(WORKSPACE_CARD_MIN_HEIGHT);
+    expect(card.style.height).toBe(WORKSPACE_CARD_MIN_HEIGHT);
     expect(card.style.getPropertyValue('--feature-panel-footer-default')).toBe(
       FEATURE_PANEL_DEFAULT_FOOTER_HEIGHT,
     );

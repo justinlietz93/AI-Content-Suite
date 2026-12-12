@@ -24,7 +24,7 @@ export interface OcrProgress {
   totalPages: number;
 }
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs`;
 
 /** Pages with less embedded text than this (non-whitespace chars) are treated as scanned. */
 export const MIN_TEXT_LAYER_CHARS = 40;
@@ -71,9 +71,10 @@ export const ocrPdf = async (
   throwIfAborted();
   onProgress({ status: 'Loading PDF...', progress: 0, page: 0, totalPages: 0 });
 
-  let pdf: Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>;
+  const loadingTask = pdfjsLib.getDocument({ data: await readFileBytes(file) });
+  let pdf: Awaited<typeof loadingTask.promise>;
   try {
-    pdf = await pdfjsLib.getDocument(await readFileBytes(file)).promise;
+    pdf = await loadingTask.promise;
   } catch (error: any) {
     console.error('Error loading PDF document:', error);
     if (error?.name === 'InvalidPDFException' || error?.message?.includes('Invalid PDF structure')) {
@@ -133,7 +134,7 @@ export const ocrPdf = async (
       if (!context) {
         throw new Error(`Could not get 2D context for page ${pageNum}`);
       }
-      await page.render({ canvasContext: context, viewport }).promise;
+      await page.render({ canvas, canvasContext: context, viewport }).promise;
       throwIfAborted();
       const { data: { text } } = await (await getScheduler()).addJob('recognize', canvas);
       page.cleanup();
@@ -181,6 +182,6 @@ export const ocrPdf = async (
         console.warn('Failed to terminate OCR workers cleanly.', error);
       });
     }
-    await pdf.destroy().catch((error: unknown) => console.warn('Failed to release PDF document.', error));
+    await loadingTask.destroy().catch((error: unknown) => console.warn('Failed to release PDF document.', error));
   }
 };

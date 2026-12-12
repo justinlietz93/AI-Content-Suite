@@ -13,6 +13,7 @@ import { AI_PROVIDERS } from './providerRegistry';
 import { ocrPdf } from './ocrService';
 import type { ProcessedOutput, ProgressUpdate, AppState, ProcessingError, Mode, SummaryOutput, StyleModelOutput, RewriteLength, SummaryFormat, ReasoningSettings, ScaffolderSettings, RequestSplitterSettings, PromptEnhancerSettings, AgentDesignerSettings, ChatSettings } from '../types';
 import { fileToGenerativePart, readFileAsText } from '../utils/fileUtils';
+import { isReadyToSubmit } from '../utils/submissionReadiness';
 
 type AllSettings = {
     summaryTextInput: string; useHierarchical: boolean; summaryFormat: SummaryFormat;
@@ -52,40 +53,17 @@ export const handleSubmission = async ({
     signal,
 }: SubmissionArgs) => {
 
-    const hasFiles = currentFiles && currentFiles.length > 0;
-    let isReadyForSubmit = false;
-
-    switch(activeMode) {
-      case 'technical':
-        isReadyForSubmit = !!settings.summaryTextInput.trim() || hasFiles;
-        break;
-      case 'styleExtractor':
-      case 'rewriter':
-      case 'mathFormatter':
-        isReadyForSubmit = hasFiles;
-        break;
-      case 'reasoningStudio':
-        isReadyForSubmit = hasFiles || !!settings.reasoningPrompt.trim();
-        break;
-      case 'scaffolder':
-        isReadyForSubmit = hasFiles || !!settings.scaffolderPrompt.trim();
-        break;
-      case 'requestSplitter':
-        isReadyForSubmit = !!settings.requestSplitterSpec.trim() || hasFiles;
-        break;
-      case 'promptEnhancer':
-        isReadyForSubmit = !!settings.promptEnhancerSettings.rawPrompt.trim() || hasFiles;
-        break;
-      case 'agentDesigner':
-        isReadyForSubmit = hasFiles || !!settings.agentDesignerSettings.goal.trim();
-        break;
-      case 'chat':
-        // Chat has its own submit handler, this should not be called.
-        return;
-      default:
-        isReadyForSubmit = false;
-    }
-
+    // Chat has its own submit handler and never runs through here.
+    if (activeMode === 'chat') return;
+    const isReadyForSubmit = isReadyToSubmit(activeMode, {
+      currentFiles,
+      summaryTextInput: settings.summaryTextInput,
+      reasoningPrompt: settings.reasoningPrompt,
+      scaffolderPrompt: settings.scaffolderPrompt,
+      requestSplitterSpec: settings.requestSplitterSpec,
+      promptEnhancerRawPrompt: settings.promptEnhancerSettings.rawPrompt,
+      agentDesignerGoal: settings.agentDesignerSettings.goal,
+    });
     if (!isReadyForSubmit) return;
 
     const activeProviderConfig = getActiveProviderConfig(signal);

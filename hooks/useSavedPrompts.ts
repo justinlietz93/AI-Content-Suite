@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { SavedPrompt } from '../types';
 
 const SAVED_PROMPTS_STORAGE_KEY = 'ai_content_suite_saved_prompts';
@@ -36,5 +36,23 @@ export const useSavedPrompts = () => {
     }
   }, [savedPrompts]);
 
-  return { savedPrompts, setSavedPrompts } as const;
+  /** Inserts a preset, or replaces the one with the same name. */
+  const savePreset = useCallback((name: string, prompt: string) => {
+    setSavedPrompts(prev => {
+      const existingIndex = prev.findIndex(p => p.name === name);
+      if (existingIndex > -1) {
+        const updated = [...prev];
+        updated[existingIndex] = { name, prompt };
+        return updated;
+      }
+      return [...prev, { name, prompt }];
+    });
+  }, []);
+
+  /** Removes the preset with this name, if any. */
+  const deletePreset = useCallback((name: string) => {
+    setSavedPrompts(prev => prev.filter(item => item.name !== name));
+  }, []);
+
+  return { savedPrompts, setSavedPrompts, savePreset, deletePreset } as const;
 };
